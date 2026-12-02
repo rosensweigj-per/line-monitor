@@ -4,7 +4,7 @@ import { renderCheck } from "../../lib/page.mjs";
 import { fetchAltLines, fetchEvent } from "../../lib/run.mjs";
 import { candidatesFrom, priceBetterNumbers } from "../../lib/alt.mjs";
 import { annotateConsensus, recheckConsensus } from "../../lib/consensus.mjs";
-import { BOOKS, parseCheckParams, recheck, resolveBooks } from "../../lib/scan.mjs";
+import { BOOKS, parseCheckParams, recheck, resolveBooks, setFlatStakes } from "../../lib/scan.mjs";
 import { loadSettings, minEvFor, withSettings } from "../../lib/settings.mjs";
 import { betFlags, loadOpenBets } from "../../lib/bets.mjs";
 import { loadNotes, noteLines } from "../../lib/notes.mjs";
@@ -23,6 +23,7 @@ export default async (req: Request) => {
 
   const store = getStore({ name: "line-monitor", consistency: "strong" });
   const env = withSettings((k: string) => Netlify.env.get(k)?.trim(), await loadSettings(store));
+  setFlatStakes(env);
   const minEv = minEvFor(env, market, sport);
 
   let result = null, error = null, game = "", start = null;

@@ -138,7 +138,7 @@ function harness(envs, games, propEvent = null) {
     return new Response("{}");
   };
   // CONS_REQUIRED off here: these fixtures have one book besides Pinnacle, so the consensus can't be checked
-  const env = (k) => ({ ODDS_API_KEY: "x", PUSHOVER_TOKEN: "t", PUSHOVER_USER: "u", SPORTS: "basketball_nba", PROP_SPORTS: "off", CONFIRM_ML: "0", CONS_REQUIRED: "0", ALERT_PRICING: "pinnacle", ...envs })[k];
+  const env = (k) => ({ ODDS_API_KEY: "x", PUSHOVER_TOKEN: "t", PUSHOVER_USER: "u", SPORTS: "basketball_nba", PROP_SPORTS: "off", CONFIRM_ML: "0", CONS_REQUIRED: "0", ALERT_PRICING: "pinnacle", STAKE_MAIN: "0", STAKE_PROP: "0", ...envs })[k];
   return { mem, pushes, calls, run: (now = NOW, force = false) => runMonitor({ store, env, now, force, log() {} }) };
 }
 const edgeGame = () => game({ pin: [h2h(-110, -110)], books: { fanduel: [h2h(110, -130)] } });
@@ -391,6 +391,8 @@ test("settings form round-trips and overrides env vars in a run", async () => {
     PROP_INTERVAL_MIN: "60",
     PROP_WINDOW_HOURS: "6",
     ALT_DAILY_CAP: "100",
+    STAKE_MAIN: "10",
+    STAKE_PROP: "5",
     MAX_ODDS: "300",
     EV_BUMP_americanfootball_nfl: "0", EV_BUMP_americanfootball_ncaaf: "0", EV_BUMP_basketball_nba: "0",
     EV_BUMP_basketball_ncaab: "0", EV_BUMP_icehockey_nhl: "0", EV_BUMP_baseball_mlb: "0",
@@ -2330,4 +2332,23 @@ test("consensus pricing: props priced by the other books' same player and number
   assert.equal(hits[0].pick, "Jalen Brunson Over 24.5 pts");
   assert.equal(hits[0].bookKey, "fanduel");
   assert.equal(hits[0].sel, "p1|player_points|Jalen Brunson|Over");
+});
+
+test("flat stakes: $10 main lines and $5 props by default, editable, 0 = the old EV tiers", async () => {
+  const { setFlatStakes, stakeFor } = await import("../lib/scan.mjs");
+  const big = { ev: 0.13, odds: -110, market: "spreads" };
+  setFlatStakes(() => undefined);
+  assert.equal(stakeFor(big), 10);
+  assert.equal(stakeFor({ ...big, market: "player_points" }), 5);
+  setFlatStakes((k) => ({ STAKE_MAIN: "20", STAKE_PROP: "10" })[k]);
+  assert.equal(stakeFor(big), 20);
+  assert.equal(stakeFor({ ...big, market: "player_points" }), 10);
+  setFlatStakes((k) => ({ STAKE_MAIN: "0", STAKE_PROP: "0" })[k]);
+  assert.equal(stakeFor(big), 30, "tiers: 12%+ is $30");
+  // a consensus-priced alert shows the flat stake
+  const g = game({ pin: [h2h(-110, -110)], books: { fanduel: [h2h(115, -135)], draftkings: [h2h(-110, -110)], betmgm: [h2h(-110, -110)], williamhill_us: [h2h(-110, -110)] } });
+  const h = harness({ ALERT_PRICING: undefined, CONS_REQUIRED: undefined, BOOKS_OFF: "", STAKE_MAIN: undefined, STAKE_PROP: undefined }, [g]);
+  await h.run();
+  assert.match(h.pushes[0].body.message, /stake \$10/);
+  setFlatStakes((k) => ({ STAKE_MAIN: "0", STAKE_PROP: "0" })[k]); // leave the old tiers for any later test
 });

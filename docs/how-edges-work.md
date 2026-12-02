@@ -147,6 +147,12 @@ It reads the Bet Tracker sheet's Pending tab (published CSV) only to tag alerts;
 - Settings → "Price alerts by the consensus" (`ALERT_PRICING`, default consensus; off = the original Pinnacle method).
 - The paper test keeps logging both methods.
 
+## 9a-2. Flat stakes (since 12/2)
+- Alerts, edge cards and the check page show a flat stake: `STAKE_MAIN` $10 on moneylines/spreads/totals and
+  `STAKE_PROP` $5 on props (about 1% and 0.5% of a $1,000 bankroll, roughly quarter-Kelly for a +4–5% edge). Editable
+  on Settings; 0 goes back to the older EV tiers ($10–30).
+- Review after about 50 real bets: average CLV +2% or better → keep (consider 1.5%); under +1% → back to $5.
+
 ## 9b. Only alert when consensus agrees (since 11/27)
 - Default on (`CONS_REQUIRED`, Settings → "Only alert when consensus agrees"). An edge is pushed only if the no-vig
   consensus of the other books at the same number also shows +3% or better (the "✓ Consensus agrees" line).

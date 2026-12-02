@@ -2,7 +2,7 @@ import type { Config } from "@netlify/functions";
 import { getStore } from "@netlify/blobs";
 import { renderEdges } from "../../lib/page.mjs";
 import { runMonitor } from "../../lib/run.mjs";
-import { resolveBooks } from "../../lib/scan.mjs";
+import { resolveBooks, setFlatStakes } from "../../lib/scan.mjs";
 import { loadSettings, withSettings } from "../../lib/settings.mjs";
 import { betFlags, loadOpenBets } from "../../lib/bets.mjs";
 import { loadNotes, noteLines } from "../../lib/notes.mjs";
@@ -33,6 +33,7 @@ export default async (req: Request) => {
   ]);
   const today = (daily as any)?.[new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" })] || null;
   const env = withSettings((k: string) => Netlify.env.get(k)?.trim(), saved);
+  setFlatStakes(env);
   const shortcutBooks = resolveBooks(env("BOOK_SHORTCUTS") || "");
   const { open } = await loadOpenBets(store, env);
   const { notes } = await loadNotes(store, env);
