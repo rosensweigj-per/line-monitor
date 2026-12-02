@@ -134,6 +134,19 @@ It reads the Bet Tracker sheet's Pending tab (published CSV) only to tag alerts;
   price). Team totals are pulled too (`team_totals` + `alternate_team_totals`); if Pinnacle doesn't post one the row
   says `missing`. Capture only: leans never alert.
 
+## 9a. Alert pricing: consensus (since 12/2)
+- After the paper test (11/18–12/1: consensus edges beat the close by about +5% on main lines and +2.5–3.6% on props;
+  Pinnacle edges about 0%), live alerts are priced by the consensus: for each price at Jason's books, the fair chance
+  is the no-vig average of every OTHER book at the exact same number (Pinnacle counted twice, at least 3 other books).
+- Same thresholds as before (Settings: moneyline/spread/total and props, NCAA extras), same odds window, books on/off,
+  VA-school skip, moneyline two-scan confirmation, one alert per selection (best book). Spreads and totals are priced
+  at the book's own number, so there are no "better number" floors or Pinnacle alt-line lookups under this pricing.
+- Alerts read "fair −105 (consensus of 5 books) · EV +4.8%" and add "Pinnacle alone: +x%" for comparison.
+- Check price links carry `pr=c` and re-price by the consensus ("Fair (consensus)"); "Fewer than 3 other books price
+  this number now" means no consensus fair price.
+- Settings → "Price alerts by the consensus" (`ALERT_PRICING`, default consensus; off = the original Pinnacle method).
+- The paper test keeps logging both methods.
+
 ## 9b. Only alert when consensus agrees (since 11/27)
 - Default on (`CONS_REQUIRED`, Settings → "Only alert when consensus agrees"). An edge is pushed only if the no-vig
   consensus of the other books at the same number also shows +3% or better (the "✓ Consensus agrees" line).

@@ -138,7 +138,7 @@ function harness(envs, games, propEvent = null) {
     return new Response("{}");
   };
   // CONS_REQUIRED off here: these fixtures have one book besides Pinnacle, so the consensus can't be checked
-  const env = (k) => ({ ODDS_API_KEY: "x", PUSHOVER_TOKEN: "t", PUSHOVER_USER: "u", SPORTS: "basketball_nba", PROP_SPORTS: "off", CONFIRM_ML: "0", CONS_REQUIRED: "0", ...envs })[k];
+  const env = (k) => ({ ODDS_API_KEY: "x", PUSHOVER_TOKEN: "t", PUSHOVER_USER: "u", SPORTS: "basketball_nba", PROP_SPORTS: "off", CONFIRM_ML: "0", CONS_REQUIRED: "0", ALERT_PRICING: "pinnacle", ...envs })[k];
   return { mem, pushes, calls, run: (now = NOW, force = false) => runMonitor({ store, env, now, force, log() {} }) };
 }
 const edgeGame = () => game({ pin: [h2h(-110, -110)], books: { fanduel: [h2h(110, -130)] } });
@@ -384,6 +384,7 @@ test("settings form round-trips and overrides env vars in a run", async () => {
     ALERT_MAX_INDIVIDUAL: "5",
     CONFIRM_ML: "0",
     CONS_REQUIRED: "0",
+    ALERT_PRICING: "pinnacle",
     TIP_INTERVAL_MIN: "5",
     NEAR_INTERVAL_MIN: "15",
     FAR_INTERVAL_MIN: "60",
@@ -2266,4 +2267,67 @@ test("alerts only when consensus agrees (default on); held edges stay on the pag
   h = harness({ CONS_REQUIRED: "0" }, [g([100, -125], [100, -125])]);
   await h.run();
   assert.equal(h.pushes.length, 1);
+});
+
+// --- alerts priced by the consensus (default since 12/2) ---
+test("consensus pricing: alerts priced by the other books, Pinnacle's view alongside, check link re-prices by consensus", async () => {
+  const { renderCheck } = await import("../lib/page.mjs");
+  const { parseCheckParams } = await import("../lib/scan.mjs");
+  // everyone 50/50 except FanDuel's Celtics +115 (consensus edge +7.5%)
+  const g = game({ pin: [h2h(-110, -110)], books: { fanduel: [h2h(115, -135)], draftkings: [h2h(-110, -110)], betmgm: [h2h(-110, -110)], williamhill_us: [h2h(-110, -110)] } });
+  const h = harness({ ALERT_PRICING: undefined, CONS_REQUIRED: undefined, BOOKS_OFF: "", SITE_URL: "https://x", RUN_TOKEN: "t" }, [g]);
+  const s = await h.run();
+  assert.equal(s.pricing, "consensus");
+  assert.equal(h.pushes.length, 1);
+  const msg = h.pushes[0].body.message;
+  assert.match(msg, /Celtics ML \+115 @ FD/);
+  assert.match(msg, /fair -100 \(consensus of 4 books\) · EV \+7\.5%/);
+  assert.match(msg, /Pinnacle alone: \+7\.5% \(fair -100\)/);
+  assert.match(h.pushes[0].body.url, /&pr=c/);
+  const hit = h.mem.edges.basketball_nba.hits[0];
+  assert.equal(hit.fairSource, "consensus");
+  assert.equal(hit.pinPrice, -110);
+  // the check page row says consensus
+  const q = new URL(h.pushes[0].body.url).searchParams;
+  const p = parseCheckParams(q);
+  assert.equal(p.then.pricing, "consensus");
+  const html = renderCheck({ then: { ...p.then, market: "h2h", sportKey: "basketball_nba" }, result: { status: "ok", hit }, token: "t", book: "FD", now: NOW });
+  assert.match(html, /Fair \(consensus\)/);
+  assert.match(renderCheck({ then: p.then, result: { status: "nocons" }, token: "t", book: "FD", now: NOW }), /Fewer than 3 other books/);
+});
+
+test("consensus pricing: a Pinnacle-only edge is not alerted; too few books, VA schools and the threshold are respected", async () => {
+  const { consensusHits, recheckConsensus } = await import("../lib/consensus.mjs");
+  // Pinnacle 50/50, but DK/MGM/CZR all make the Knicks favourites: FD Celtics +110 beats Pinnacle, not the consensus
+  const g = game({ pin: [h2h(-110, -110)], books: { fanduel: [h2h(110, -130)], draftkings: [h2h(130, -150)], betmgm: [h2h(130, -150)], williamhill_us: [h2h(130, -150)] } });
+  assert.equal(consensusHits([g], "basketball_nba", { thr: () => 0.03, now: NOW }).filter((x) => x.bookKey === "fanduel" && x.side === "Celtics").length, 0);
+  // only Pinnacle + 1 other book: no consensus price
+  const thin = game({ pin: [h2h(-110, -110)], books: { fanduel: [h2h(130, -150)], draftkings: [h2h(-110, -110)] } });
+  assert.equal(consensusHits([thin], "basketball_nba", { thr: () => 0.03, now: NOW }).length, 0);
+  // threshold per market
+  const ok = game({ pin: [h2h(-110, -110)], books: { fanduel: [h2h(108, -130)], draftkings: [h2h(-110, -110)], betmgm: [h2h(-110, -110)] } });
+  assert.equal(consensusHits([ok], "basketball_nba", { thr: () => 0.03, now: NOW }).length, 1, "+4% clears 3%");
+  assert.equal(consensusHits([ok], "basketball_nba", { thr: () => 0.05, now: NOW }).length, 0, "but not 5%");
+  // Virginia schools are skipped in college
+  const va = { ...ok, home_team: "Virginia Tech Hokies", away_team: "Duke Blue Devils" };
+  assert.equal(consensusHits([va], "basketball_ncaab", { thr: () => 0.03, now: NOW }).length, 0);
+  // check page re-pricing
+  const r = recheckConsensus(ok, "basketball_nba", { market: "h2h", side: "Celtics", bookKey: "fanduel" }, NOW);
+  assert.equal(r.status, "ok"); assert.equal(r.hit.odds, 108);
+  assert.equal(recheckConsensus(thin, "basketball_nba", { market: "h2h", side: "Celtics", bookKey: "fanduel" }, NOW).status, "nocons");
+  assert.equal(recheckConsensus(ok, "basketball_nba", { market: "h2h", side: "Celtics", bookKey: "hardrockbet" }, NOW).status, "nobook");
+});
+
+test("consensus pricing: props priced by the other books' same player and number", async () => {
+  const { consensusHits } = await import("../lib/consensus.mjs");
+  const pp = (o, u, pt = 24.5) => [{ key: "player_points", outcomes: [{ name: "Over", description: "Jalen Brunson", price: o, point: pt }, { name: "Under", description: "Jalen Brunson", price: u, point: pt }] }];
+  const ev = { id: "p1", commence_time: START, home_team: "Celtics", away_team: "Knicks", bookmakers: [
+    { key: "pinnacle", markets: pp(-110, -110) }, { key: "draftkings", markets: pp(-115, -105) }, { key: "betmgm", markets: pp(-112, -108) },
+    { key: "fanduel", markets: pp(110, -130) },
+  ] };
+  const hits = consensusHits([ev], "basketball_nba", { markets: ["player_points"], thr: () => 0.04, now: NOW });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].pick, "Jalen Brunson Over 24.5 pts");
+  assert.equal(hits[0].bookKey, "fanduel");
+  assert.equal(hits[0].sel, "p1|player_points|Jalen Brunson|Over");
 });
