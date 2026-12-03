@@ -394,6 +394,7 @@ test("settings form round-trips and overrides env vars in a run", async () => {
     STAKE_MAIN: "10",
     STAKE_PROP: "5",
     MAX_ODDS: "300",
+    MIN_ODDS_MAIN: "-150",
     EV_BUMP_americanfootball_nfl: "0", EV_BUMP_americanfootball_ncaaf: "0", EV_BUMP_basketball_nba: "0",
     EV_BUMP_basketball_ncaab: "0", EV_BUMP_icehockey_nhl: "0", EV_BUMP_baseball_mlb: "0",
   });
@@ -1633,7 +1634,7 @@ test("longest-odds cap and per-sport extra EV (settings + scan + check threshold
   const html = renderSettings({ cur: currentSettings(withSettings(() => undefined, saved)), token: "t" });
   assert.match(html, /name="max_odds"[^>]*value="200"/);
   assert.match(html, /name="bump_basketball_ncaab"[^>]*value="2"/);
-  assert.match(html, /· max \+200 · NCAAF \+3%, NCAAB \+2%/);
+  assert.match(html, /· odds -150 to \+200 · NCAAF \+3%, NCAAB \+2%/);
 });
 
 test("daily tally: scans, pulls, distinct edges, alerts and best EV per market for the ET day", async () => {
@@ -2351,4 +2352,22 @@ test("flat stakes: $10 main lines and $5 props by default, editable, 0 = the old
   await h.run();
   assert.match(h.pushes[0].body.message, /stake \$10/);
   setFlatStakes((k) => ({ STAKE_MAIN: "0", STAKE_PROP: "0" })[k]); // leave the old tiers for any later test
+});
+
+test("shortest odds for main-line alerts: -150 by default, props unaffected, editable in Settings", async () => {
+  const { consensusHits } = await import("../lib/consensus.mjs");
+  const { parseSettingsForm } = await import("../lib/settings.mjs");
+  // FanDuel Celtics -170 against a -200 consensus: a real edge, but shorter than -150
+  const fav = game({ pin: [h2h(-200, 170)], books: { fanduel: [h2h(-170, 140)], draftkings: [h2h(-200, 170)], betmgm: [h2h(-200, 170)], williamhill_us: [h2h(-200, 170)] } });
+  const base = { ALERT_PRICING: undefined, CONS_REQUIRED: undefined, BOOKS_OFF: "" };
+  assert.equal((await harness(base, [fav]).run()).newHits.length, 0, "default -150 skips it");
+  assert.equal((await harness({ ...base, MIN_ODDS_MAIN: "-200" }, [fav]).run()).newHits.length, 1, "allowed at -200");
+  // props keep the -300 window
+  const pp = (o, u) => [{ key: "player_points", outcomes: [{ name: "Over", description: "X", price: o, point: 9.5 }, { name: "Under", description: "X", price: u, point: 9.5 }] }];
+  const ev = { id: "p", commence_time: START, home_team: "Celtics", away_team: "Knicks", bookmakers: [
+    { key: "pinnacle", markets: pp(-220, 180) }, { key: "draftkings", markets: pp(-220, 180) }, { key: "betmgm", markets: pp(-220, 180) }, { key: "fanduel", markets: pp(-160, 130) }] };
+  assert.equal(consensusHits([ev], "basketball_nba", { markets: ["player_points"], thr: () => 0.03, now: NOW }).length, 1);
+  // form: entered as a positive number, stored negative, clamped to 100..1000
+  const f = (v) => { const fd = new FormData(); fd.set("min_odds_main", v); return parseSettingsForm(fd).MIN_ODDS_MAIN; };
+  assert.equal(f("150"), "-150"); assert.equal(f("-200"), "-200"); assert.equal(f("50"), "-100"); assert.equal(f(""), "-150");
 });

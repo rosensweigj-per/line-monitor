@@ -147,6 +147,13 @@ It reads the Bet Tracker sheet's Pending tab (published CSV) only to tag alerts;
 - Settings → "Price alerts by the consensus" (`ALERT_PRICING`, default consensus; off = the original Pinnacle method).
 - The paper test keeps logging both methods.
 
+## 9a-1. Shortest odds for main lines (since 12/3)
+- Main-line alerts (moneyline, spread, total) skip prices shorter than `MIN_ODDS_MAIN` (default −150; Settings →
+  "Shortest odds to alert, main lines"). In the paper test, consensus edges at −150 or shorter came out at about 0% CLV
+  (15 of 32 beat the close) while +100 to +250 did best (+5.5% to +8.2%). Props keep the −300 window.
+- Suggested settings after the paper test (12/3): ML/spread/total 3%, props 4%, NCAAB extra 0 (NCAAB was the strongest
+  sport under consensus, +5.6%), NCAAF extra unchanged (too few entries), moneyline two-scan confirmation off.
+
 ## 9a-2. Flat stakes (since 12/2)
 - Alerts, edge cards and the check page show a flat stake: `STAKE_MAIN` $10 on moneylines/spreads/totals and
   `STAKE_PROP` $5 on props (about 1% and 0.5% of a $1,000 bankroll, roughly quarter-Kelly for a +4–5% edge). Editable
