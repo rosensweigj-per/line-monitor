@@ -2371,3 +2371,12 @@ test("shortest odds for main-line alerts: -150 by default, props unaffected, edi
   const f = (v) => { const fd = new FormData(); fd.set("min_odds_main", v); return parseSettingsForm(fd).MIN_ODDS_MAIN; };
   assert.equal(f("150"), "-150"); assert.equal(f("-200"), "-200"); assert.equal(f("50"), "-100"); assert.equal(f(""), "-150");
 });
+
+test("SGP custom min odds applies while typing, and cards show the price to bet at (promo minimum if higher)", async () => {
+  const { renderSgp } = await import("../lib/sgp.mjs");
+  const ev = { id: "e", away_team: "A", home_team: "B", commence_time: new Date(NOW + 3600e3).toISOString() };
+  const html = renderSgp({ event: ev, sport: "basketball_nba", books: [{ key: "fanduel", name: "FD", legs: [] }], token: "t", now: NOW });
+  assert.match(html, /el\.addEventListener\("input",function\(\)\{clearTimeout\(t\);t=setTimeout\(apply,350\)\}\)/);
+  assert.match(html, /function need0\(be\)\{return D\.pm!=null\?Math\.max\(be,dec\(D\.pm\)\):be\}/);
+  assert.match(html, /bet at "\+sg\(am\(need\)\)\+" or longer/);
+});
