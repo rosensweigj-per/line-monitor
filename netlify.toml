@@ -1,6 +1,9 @@
 [build]
   publish = "public"
   command = ""
+  # Skip the deploy when a push only changes docs, tests or Markdown (each deploy costs Netlify credits).
+  # Exit 0 = skip, 1 = build. Builds as usual on a first deploy or if the previous commit is unknown.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':(exclude)docs' ':(exclude)test' ':(exclude)*.md'"
 
 [functions]
   node_bundler = "esbuild"
