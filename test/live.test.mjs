@@ -104,6 +104,30 @@ test("DNP or missing from a live NBA box -> likely void; NFL missing row = 0 so 
   assert.equal(r.status, "behind");
 });
 
+test("longest-play legs (25+ yd catch): no pace projection; hit on the play, lost at final", () => {
+  const nfl = (state, long) => ({ lg: "nfl", state, period: 2, clockSec: 756, teams: [{ abbr: "KC", score: 7 }, { abbr: "LAR", score: 3 }], plays: [],
+    athletes: { d: { id: "d", name: "Josh Downs", teamAbbr: "KC", stats: { "receiving.REC": "2", "receiving.YDS": "14", "receiving.LONG": String(long) } } } });
+  const leg = { kind: "stat", player: "Downs", pteam: "KC", pid: "d", stat: ["receiving.LONG"], side: "over", line: 24.5, unit: "yd long", label: "Josh Downs 25+ yd reception" };
+  const live = evalLeg(leg, nfl("in", 8));
+  assert.equal(live.status, "needsone");
+  assert.equal(live.p, null); // was "proj 27.6": a longest catch doesn't add up over the game
+  assert.equal(live.text, "longest 8 · needs a 25+");
+  assert.equal(evalLeg(leg, nfl("in", 31)).status, "hit");
+  assert.equal(evalLeg(leg, nfl("post", 22)).status, "lost");
+  const board = buildBoard({ bets: [{ id: "x", legs: [{ ...leg, ev: "g" }], stake: 10, payout: 25, bonus: true, betType: "prop" }], games: { g: { ...nfl("in", 8), ev: "g", start: "" } } });
+  assert.equal(board.bets[0].endsNow, 0); // bonus bet, no 25+ yet
+  // pace alerts don't fire on it; the hit alert still does
+  const g4 = { ...nfl("in", 24), period: 4, clockSec: 100 };
+  assert.deepEqual(alertEvents(buildBoard({ bets: [{ id: "y", short: "y", legs: [{ ...leg, ev: "g" }], stake: 5, payout: 10, betType: "prop" }], games: { g: { ...g4, ev: "g" } } }), { g: g4 }, {}, { needOne: true, underOne: true }), []);
+  const g5 = { ...nfl("in", 40), ev: "g" };
+  assert.equal(alertEvents(buildBoard({ bets: [{ id: "y", short: "y", legs: [{ ...leg, ev: "g" }], stake: 5, payout: 10, betType: "prop" }], games: { g: g5 } }), { g: g5 }, {}, { hit: true })[0].type, "hit");
+});
+
+test("promo tag only when this bet is covered, not when it was paid for with a promo's refund", () => {
+  assert.equal(promoTag("BetRivers House Special 'Downs Town'; $10 bonus bet bb_br_10_1206 (Judkins 1st TD Second Chance refund); edge: promo"), null);
+  assert.equal(promoTag("BetRivers NFL Primetime SGP Second Chance ($10 bonus bet if it loses; 3+ legs, +300 min)").text, "Second Chance · loss → $10 bonus");
+});
+
 test("spread, moneyline and total legs use the live score", () => {
   const g = nbaGame(); // CLE 84, CHI 80, 30 of 48 min
   assert.deepEqual([evalLeg({ kind: "spread", team: "CLE", line: -6.5 }, g).text, evalLeg({ kind: "spread", team: "CLE", line: -6.5 }, g).status], ["needs 2.5", "close"]);
