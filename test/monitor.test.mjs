@@ -2425,3 +2425,12 @@ test("closing capture: consensus fallback when Pinnacle has no price at the numb
   const line = closesToCsv(Object.values(mem.closing)).split("\n").find((l) => l.startsWith("b1,"));
   assert.equal(line.split(",")[5], "consensus");
 });
+
+test("book names match exactly, never by substring (tracker fix 12/4: 'Betr' is inside 'BetRivers')", () => {
+  assert.equal(bookKeyFromName("BetRivers"), "betrivers");
+  assert.equal(bookKeyFromName("Betr"), "", "Betr (DFS) is not BetRivers");
+  assert.equal(bookKeyFromName("DraftKings Pick6"), "", "Pick6 is not the DraftKings sportsbook");
+  assert.equal(bookKeyFromName("DraftKings"), "draftkings");
+  assert.equal(bookKeyFromName("theScore Bet"), "espnbet");
+  assert.equal(bookKeyFromName("Hard Rock Bet"), "hardrockbet");
+});
