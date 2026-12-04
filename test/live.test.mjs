@@ -220,6 +220,10 @@ test("real ESPN snapshots: CLE @ CHI box score, KC @ LAR drives, COL @ DET", () 
   assert.deepEqual(nfl.teams.map((t) => t.abbr), ["KC", "LAR"]);
   assert.ok(nfl.plays.length > 0);
   const nhl = extractGame(fixture("espn-401892845-live.json"), "nhl", "401892845");
+  // shots on goal: ESPN's "SOG" column is all 0, the real count is "S" (team skaters' S = other goalie's shots against)
+  const skater = Object.values(nhl.athletes).find((a) => Number(a.stats["forwards.S"]) > 0);
+  assert.equal(statValue(skater, "nhl.SOG"), Number(skater.stats["forwards.S"]));
+  assert.equal(statValue(skater, "nhl.S"), Number(skater.stats["forwards.S"]));
   const anyGoalie = Object.values(nhl.athletes).find((a) => "goalies.SV" in a.stats);
   assert.equal(statValue(anyGoalie, "nhl.SV"), Number(anyGoalie.stats["goalies.SV"]));
 });
