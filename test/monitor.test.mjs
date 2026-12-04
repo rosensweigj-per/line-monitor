@@ -696,7 +696,11 @@ test("check page shows grade and stake (now and at alert), skip when not +EV", (
 test("settings page is grouped into collapsible sections with summaries; field names unchanged", () => {
   const cur = currentSettings(withSettings((k) => ({ BOOKS_OFF: "fanatics", BOOK_SHORTCUTS: "betrivers" })[k], {}));
   const html = renderSettings({ cur, token: "t" });
-  assert.equal((html.match(/<details>/g) || []).length, 5);
+  assert.equal((html.match(/<details[ >]/g) || []).length, 5);
+  assert.match(html, /<details id="live">/); // closed unless opened from /live
+  const opened = renderSettings({ cur, token: "t", open: "live" });
+  assert.match(opened, /<details id="live" open>/);
+  assert.match(opened, /action="\/settings\?token=t&open=live"/); // stays open after Save
   assert.match(html, /<span class="st">Live tracker alerts<\/span><span class="sum">Under is one away from losing · Bet won or lost at final/);
   assert.match(html, /name="live_underOne" checked/);
   assert.match(html, /name="live_hit">/);

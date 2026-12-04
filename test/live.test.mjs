@@ -274,5 +274,6 @@ test("live page embeds the token safely and polls /api/live", () => {
   assert.match(html, /\/api\/live\?token=/);
   assert.ok(!html.includes('</script>b'));
   assert.match(html, /Live tonight/);
+  assert.match(html, /href="\/settings\?token=[^"]*&open=live"/);
   assert.match(html, /rel="apple-touch-icon" href="\/live-touch-icon.png"/); // its own home-screen icon, not the Edges one
 });
