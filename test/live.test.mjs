@@ -47,7 +47,7 @@ test("over/under status rules", () => {
   assert.equal(ouStatus("under", 9, 9.5, 9, true), "hit");
 });
 
-test("NBA projection: rate x expected minutes, capped at 42, fouls cut 15%, early under 6 min", () => {
+test("NBA projection: rate x expected minutes, capped at 42, fouls cut 15%, early under 12 min", () => {
   const g = nbaGame();
   const a = g.athletes["1"];
   // 30 min of 30 elapsed -> expMin 48 capped 42; 3 PF in Q3 -> no cut. p = 8 + 8/30 * 12 = 11.2
@@ -59,6 +59,12 @@ test("NBA projection: rate x expected minutes, capped at 42, fouls cut 15%, earl
   const early = projectStat(g, g.athletes["2"], 1);
   assert.equal(early.p, null);
   assert.equal(early.early, true);
+  // cutoff is 12 player minutes: 11 min -> early, 12 min -> projected
+  const at = (min) => { const x = nbaGame({ allen: [String(min), "6", "3-4", "0-0", "0-0", "4", "0", "0", "0", "0", "1", "3", "1", "0"] }); return projectStat(x, x.athletes["1"], 4); };
+  assert.equal(at(11).early, true);
+  assert.equal(at(11).p, null);
+  assert.equal(at(12).early, undefined);
+  assert.ok(at(12).p > 4);
 });
 
 test("NFL projection by game fraction, none before 10%; overtime counts as no extra time", () => {
