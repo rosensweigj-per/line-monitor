@@ -20,6 +20,12 @@ every 5–60 minutes and sends +EV alerts to Pushover (ntfy optional). No Claude
 - `netlify/functions/live-alerts.mts`: every 2 min during game hours (15:00–07:59 UTC = 10 AM–3 AM ET winter, 11 AM–4 AM summer), Pushover alerts for tracked legs (Over hits, Under one away, Over needs 1 late,
   bet won/lost at final). Toggles under Settings → "Live tracker alerts" (`LIVE_ALERT_HIT`, `LIVE_ALERT_UNDER_ONE`, `LIVE_ALERT_NEED_ONE`,
   `LIVE_ALERT_FINAL`; default Under-one-away + final). Sent keys in Blobs `liveAlertsSent`; Blobs `liveAlertGate` skips runs until a game is live.
+- `netlify/functions/live-grade.mts` + `live-results.mts` (results feed, `lib/results.mjs`): every 10 min (13:00–08:59 UTC) grades open
+  bets once all their games are final, from the same ESPN box scores; re-grades for 2h after the last final (stat corrections), then
+  `confirmed=true` and frozen. Kept in Blobs `liveResults` for 30 days (with each bet's legs, so grading survives the bet leaving Pending).
+  `/live/results?token=…[&format=csv][&since=YYYY-MM-DD]` (default last 7 days by ET game date). CSV header:
+  `betId,sheetRow,gameDate,result,legsWon,legsTotal,legResults,finalStats,gradedAt,confirmed,reason`. result: win/loss/push/void/ungradable.
+  Never computes money. NFL/CFB players missing from the box score are `ungradable` ("0 or inactive?"); ESPN lists only players with a stat.
 - `docs/how-edges-work.md`: plain-English summary of how edges, stakes, alerts and tags work
 - `lib/scan.mjs`: devig + EV math · `lib/run.mjs`: cadence, credit guard, dedupe, push
 
