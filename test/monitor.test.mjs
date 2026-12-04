@@ -1377,7 +1377,7 @@ test("closing capture runs on every wake-up, even outside scan hours, reading th
     const s = String(u);
     if (s.startsWith("https://docs.google.com/")) { sheetMethods.push(o.method || "GET"); return new Response(csv); }
     if (/\/events\?/.test(s)) return new Response(JSON.stringify([{ id: "n1", commence_time: new Date(night + 6 * 60e3).toISOString() }]));
-    if (/events\/n1\/odds/.test(s) && /bookmakers=pinnacle/.test(s)) {
+    if (/events\/n1\/odds/.test(s) && /bookmakers=[^&]*pinnacle/.test(s)) { // one pull with every book (pinnacle included)
       return new Response(JSON.stringify({ bookmakers: [{ key: "pinnacle", markets: [{ key: "h2h", outcomes: [{ name: "Lakers", price: 110 }, { name: "Suns", price: -130 }] }] }] }), { headers: { "x-requests-last": "1" } });
     }
     return inner(u, o);
@@ -2379,4 +2379,41 @@ test("SGP custom min odds applies while typing, and cards show the price to bet 
   assert.match(html, /el\.addEventListener\("input",function\(\)\{clearTimeout\(t\);t=setTimeout\(apply,350\)\}\)/);
   assert.match(html, /function need0\(be\)\{return D\.pm!=null\?Math\.max\(be,dec\(D\.pm\)\):be\}/);
   assert.match(html, /bet at "\+sg\(am\(need\)\)\+" or longer/);
+});
+
+test("closing capture: consensus fallback when Pinnacle has no price at the number (tagged), Pinnacle first otherwise", async () => {
+  const mem = {};
+  const store = { get: async (k) => mem[k] ?? null, setJSON: async (k, v) => { mem[k] = structuredClone(v); } };
+  const start = NOW + 7 * 60e3;
+  const open = parseOpenBets([HEADER,
+    betRow({ id: "b1", sheetRow: "700", book: "DraftKings", sport: "NCAAB", odds: "-120", stake: "5", status: "pending", gameKey: "c1|player_assists|Meleek Thomas Under|1.5" }),
+    betRow({ id: "b2", sheetRow: "701", book: "FanDuel", sport: "NCAAB", odds: "110", stake: "10", status: "pending", gameKey: "c1|h2h|Arkansas Razorbacks|" }),
+    betRow({ id: "b3", sheetRow: "702", book: "FanDuel", sport: "NCAAB", odds: "-110", stake: "5", status: "pending", gameKey: "c1|player_rebounds|Nobody Here Over|9.5" }),
+  ]);
+  const ast = (o, u) => ({ key: "player_assists", outcomes: [{ name: "Over", description: "Meleek Thomas", price: o, point: 1.5 }, { name: "Under", description: "Meleek Thomas", price: u, point: 1.5 }] });
+  const ml = (a, b) => ({ key: "h2h", outcomes: [{ name: "Arkansas Razorbacks", price: a }, { name: "Duke Blue Devils", price: b }] });
+  const calls = [];
+  const getPinnacle = async (q) => { calls.push(q); return { json: { bookmakers: [
+    { key: "pinnacle", markets: [ml(120, -140)] },                       // Pinnacle: moneyline only, no prop
+    { key: "draftkings", markets: [ml(115, -135), ast(-105, -125)] },     // the bet's own book: left out of its consensus
+    { key: "fanduel", markets: [ml(110, -130), ast(110, -140)] },
+    { key: "betmgm", markets: [ast(105, -135)] },
+    { key: "williamhill_us", markets: [ast(100, -130)] },
+  ] }, headers: new Headers({ "x-requests-last": "3" }) }; };
+  const s = await captureCloses({ store, open, getEvents: async () => [{ id: "c1", commence_time: new Date(start).toISOString() }], getPinnacle, now: NOW });
+  assert.equal(calls.length, 1, "one pull for the game");
+  const prop = mem.closing["c1|player_assists|Meleek Thomas Under|1.5"];
+  assert.equal(prop.source, "consensus", "tagged");
+  assert.equal(prop.consBooks, 3, "FD, BetMGM, Caesars; DraftKings (the bet's book) left out");
+  assert.ok(prop.closeFair < -100 && prop.bets[0].clvPct != null);
+  assert.equal(s.consensus, 1);
+  const mlRec = mem.closing["c1|h2h|Arkansas Razorbacks|"];
+  assert.equal(mlRec.source, "main", "Pinnacle first when it has the number");
+  assert.equal(mlRec.consCloseFair != null, false, "only 2 other books on the moneyline: no consensus alongside");
+  const none = mem.closing["c1|player_rebounds|Nobody Here Over|9.5"];
+  assert.match(none.missing, /fewer than 3 other books/);
+  // CSV: source column says consensus
+  const { closesToCsv } = await import("../lib/closing.mjs");
+  const line = closesToCsv(Object.values(mem.closing)).split("\n").find((l) => l.startsWith("b1,"));
+  assert.equal(line.split(",")[5], "consensus");
 });

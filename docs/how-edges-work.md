@@ -127,6 +127,12 @@ It reads the Bet Tracker sheet's Pending tab (published CSV) only to tag alerts;
 - clvPct = (closeProb × decimal odds of the bet − 1) × 100. "Close" = Pinnacle's price 5–10 min before start.
 - Bets without a gameKey get no close. Capped at 60 credits/day (`CLOSE_DAILY_CAP`), typically 1–3 per game.
 - Kept for the whole season, append-only: a captured game is never changed or deleted.
+- **Consensus fallback (since 12/4):** the capture pulls every book in one call (same credits as Pinnacle alone). If
+  Pinnacle has no price at the bet's exact number (common on props since alerts are consensus-priced), the close is the
+  no-vig consensus of the other books at that number, leaving the bet's own book out (Pinnacle counted twice when
+  present, at least 3 other books), and the record's `source` is `consensus` (CSV `source` column too), with
+  `consBooks`. Pinnacle stays first whenever it has the number; those records also carry `consCloseFair` (JSON only)
+  for comparison. Still missing only if neither is available.
 - **Leans (since 11/22):** the monitor also reads the Leans tab (published as CSV, `BET_TRACKER_LEANS_URL`) and
   captures a close for every lean with a gameKey (column R), bet or not, the same way. A lean whose gameKey is
   also an open bet gets no extra row (the Leans tab looks the close up by gameKey). Lean rows in the CSV: `id` = the
