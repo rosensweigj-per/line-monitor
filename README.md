@@ -13,6 +13,13 @@ every 5–60 minutes and sends +EV alerts to Pushover (ntfy optional). No Claude
 - `netlify/functions/closing.mts`: `/closing?token=…` read-only JSON of Pinnacle closing prices for open bets (CLV), captured ≤10 min before start (lib/closing.mjs)
 - `netlify/functions/check.mts`: `/check?token=…&…` re-prices one bet live (about 1 credit): price/fair/EV then vs now.
   Alerts and edge cards link here first; it then offers Open <book>.
+- `netlify/functions/live.mts` + `live-api.mts`: `/live?token=…` phone page of open bets with live progress (Live Tracker), polling
+  `/api/live?token=…` (JSON). Reads Pending (published CSV, now A:V, cached 60s) and public ESPN summaries (cached 20s per game in
+  memory + Blobs `liveGame/<id>`; a failed fetch keeps the last copy and shows "stale · Ns ago"). No Odds API calls. Legs come from
+  Bets column V `espnLegs` (JSON array; empty/missing = not tracked, score only). Logic in `lib/live.mjs`, page in `lib/livepage.mjs`.
+- `netlify/functions/live-alerts.mts`: every 2 min, Pushover alerts for tracked legs (Over hits, Under one away, Over needs 1 late,
+  bet won/lost at final). Toggles under Settings → "Live tracker alerts" (`LIVE_ALERT_HIT`, `LIVE_ALERT_UNDER_ONE`, `LIVE_ALERT_NEED_ONE`,
+  `LIVE_ALERT_FINAL`; default Under-one-away + final). Sent keys in Blobs `liveAlertsSent`; Blobs `liveAlertGate` skips runs until a game is live.
 - `docs/how-edges-work.md`: plain-English summary of how edges, stakes, alerts and tags work
 - `lib/scan.mjs`: devig + EV math · `lib/run.mjs`: cadence, credit guard, dedupe, push
 

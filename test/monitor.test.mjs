@@ -397,6 +397,7 @@ test("settings form round-trips and overrides env vars in a run", async () => {
     MIN_ODDS_MAIN: "-150",
     EV_BUMP_americanfootball_nfl: "0", EV_BUMP_americanfootball_ncaaf: "0", EV_BUMP_basketball_nba: "0",
     EV_BUMP_basketball_ncaab: "0", EV_BUMP_icehockey_nhl: "0", EV_BUMP_baseball_mlb: "0",
+    LIVE_ALERT_HIT: "0", LIVE_ALERT_UNDER_ONE: "0", LIVE_ALERT_NEED_ONE: "0", LIVE_ALERT_FINAL: "0",
   });
 
   const cur = currentSettings(withSettings((k) => ({ MIN_EV: "0.03", BOOKS_OFF: "dk" })[k], saved));
@@ -695,7 +696,10 @@ test("check page shows grade and stake (now and at alert), skip when not +EV", (
 test("settings page is grouped into collapsible sections with summaries; field names unchanged", () => {
   const cur = currentSettings(withSettings((k) => ({ BOOKS_OFF: "fanatics", BOOK_SHORTCUTS: "betrivers" })[k], {}));
   const html = renderSettings({ cur, token: "t" });
-  assert.equal((html.match(/<details>/g) || []).length, 4);
+  assert.equal((html.match(/<details>/g) || []).length, 5);
+  assert.match(html, /<span class="st">Live tracker alerts<\/span><span class="sum">Under is one away from losing · Bet won or lost at final/);
+  assert.match(html, /name="live_underOne" checked/);
+  assert.match(html, /name="live_hit">/);
   assert.match(html, /<span class="st">Books<\/span><span class="sum">7 of 8 on · 1 via Shortcut/);
   assert.match(html, /<span class="sum">ML 3% · Spr 3% · Tot 3% · Props 4%/);
   assert.match(html, /9 AM–10 PM ET · 5\/15\/60 min · props 60 min/);
