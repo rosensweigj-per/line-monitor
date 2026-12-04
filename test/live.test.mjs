@@ -306,3 +306,45 @@ test("live page embeds the token safely and polls /api/live", () => {
   assert.match(html, /"https:\/\/www\.espn\.com\/" \+ ESPN_WEB\[g\.lg\] \+ "\/boxscore\/_\/gameId\/"/); // box score links
   assert.match(html, /rel="apple-touch-icon" href="\/live-touch-icon.png"/); // its own home-screen icon, not the Edges one
 });
+
+test("loadBoard: bets on a later day (sheet gameDate) are listed under later, not shown or fetched", async () => {
+  const q = (r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(",");
+  const csv = [HEAD.join(","),
+    q(row({ sheetRow: "906", id: "a", pick: "Allen U9.5 (Cleveland Cavaliers @ Chicago Bulls)", odds: "114", stake: "5", potentialPayout: "10.7", status: "pending", gameDate: "46360",
+      espnLegs: [{ ev: "401910087", lg: "nba", kind: "stat", player: "Allen", pteam: "CLE", stat: ["nba.REB"], side: "under", line: 9.5 }] })),
+    q(row({ sheetRow: "926", id: "z", pick: "UCLA +14 (UCLA Bruins @ Indiana Hoosiers) — boost", book: "DraftKings", odds: "124", stake: "10", potentialPayout: "22.4", status: "pending", gameDate: "46361",
+      espnLegs: [{ ev: "401869534", lg: "cfb", kind: "spread", team: "UCLA", line: 14 }] })),
+  ].join("\n");
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(csv);
+  const fetcher = async (url) => { calls.push(String(url)); return new Response(JSON.stringify(fixture("espn-401910087-live.json"))); };
+  try {
+    const env = (k) => ({ BET_TRACKER_CSV_URL: "https://docs.google.com/spreadsheets/d/e/x/pub?output=csv" })[k];
+    const now = Date.parse("2026-12-04T17:00:00Z"); // Fri 12/4, noon ET
+    const b = await loadBoard(memStore(), env, now, fetcher);
+    assert.deepEqual(b.bets.map((x) => x.id), ["a"]);
+    assert.equal(b.summary.open, 1);
+    assert.deepEqual(b.later.map((x) => [x.id, x.short, x.date, x.book]), [["z", "UCLA +14", "2026-12-05", "DraftKings"]]);
+    assert.ok(calls.every((u) => !u.includes("401869534")), "no ESPN fetch for tomorrow's game");
+    // Only later bets: not "no open bets".
+    globalThis.fetch = async () => new Response([HEAD.join(","), csv.split("\n")[2]].join("\n"));
+    const b2 = await loadBoard(memStore(), env, now, fetcher);
+    assert.equal(b2.none, false);
+    assert.equal(b2.bets.length, 0);
+    assert.equal(b2.later.length, 1);
+    // Next day it's live-tracked.
+    const b3 = await loadBoard(memStore(), env, Date.parse("2026-12-05T17:00:00Z"), fetcher);
+    assert.deepEqual(b3.bets.map((x) => x.id), ["z"]);
+    assert.equal(b3.later.length, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("live page: later bets render in a collapsed list", () => {
+  const html = renderLive({ token: "t" });
+  assert.match(html, /id="later"/);
+  assert.match(html, /function renderLater/);
+  assert.match(html, /No bets today/);
+});
