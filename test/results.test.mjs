@@ -150,3 +150,59 @@ test("grader does nothing when there is nothing to grade", async () => {
   const r = await runGrader({ store, env: (k) => ({ BET_TRACKER_CSV_URL: "https://docs.google.com/spreadsheets/x" })[k], fetcher: async () => { throw new Error("should not fetch"); } });
   assert.equal(r.skipped, "nothing to grade");
 });
+
+// Real 12/3 finals: the 19 bets (Bets rows 897-915) graded from saved ESPN final box scores.
+import { readFileSync } from "node:fs";
+const NFL="401873096", CC="401910087", WM="401910086", UP="401910089";
+const st=(ev,lg,player,pteam,pid,stat,side,line,unit,label)=>({ev,lg,kind:"stat",player,pteam,pid,stat,side,line,unit,label});
+const LEGS = {
+  897:[{ev:NFL,lg:"nfl",kind:"spread",team:"KC",line:-1,label:"Chiefs -1"}],
+  898:[{ev:NFL,lg:"nfl",kind:"spread",team:"KC",line:-1,label:"Chiefs -1"}],
+  899:[st(NFL,"nfl","Corum","LAR","4429096",["rushing.YDS"],"over",59.5,"rush yds","Blake Corum O59.5 rush yds"),
+       st(NFL,"nfl","Kelce","KC","15847",["receiving.YDS"],"over",39.5,"rec yds","Travis Kelce O39.5 rec yds")],
+  900:[{ev:"401892845",lg:"nhl",kind:"ml",team:"DET",label:"Red Wings ML"}],
+  901:[{ev:NFL,lg:"nfl",kind:"ml",team:"KC",label:"Chiefs ML"},
+       st(NFL,"nfl","Mahomes","KC","3139477",["passing.YDS"],"over",238.5,"pass yds","Patrick Mahomes O238.5 pass yds"),
+       {ev:NFL,lg:"nfl",kind:"total",side:"over",line:43,label:"Over 43"}],
+  902:[st(WM,"nba","Dybantsa","WSH","5142718",["nba.3PM"],"over",1.5,"3PM","AJ Dybantsa O1.5 threes")],
+  903:[st(CC,"nba","Thomas","CLE","5041951",["nba.AST"],"under",1.5,"AST","Meleek Thomas U1.5 ast")],
+  904:[st(NFL,"nfl","Daniels","LAR","4605951",["receiving.REC"],"over",1.5,"rec","CJ Daniels O1.5 rec")],
+  905:[st(UP,"nba","Camara","POR","4431736",["nba.REB"],"under",4.5,"REB","Toumani Camara U4.5 reb")],
+  906:[st(CC,"nba","Allen","CLE","4066328",["nba.REB"],"under",9.5,"REB","Jarrett Allen U9.5 reb")],
+  907:[{ev:"401920696",lg:"ncaab",kind:"ml",team:"UVM",label:"Vermont ML"}],
+  908:[],
+  909:[st(NFL,"nfl","Corum","LAR","4429096",["receiving.REC"],"over",2.5,"rec","Blake Corum O2.5 rec")],
+  910:[st(NFL,"nfl","Downs","KC","4688813",["receiving.LONG"],"over",24.5,"yd long","Josh Downs 25+ yd reception")],
+  911:[st(NFL,"nfl","Allen","KC","4912218",["receiving.REC"],"under",1.5,"rec","Cyrus Allen U1.5 rec"),
+       st(NFL,"nfl","Atwell","LAR","4360797",["receiving.REC"],"over",0.5,"rec","Tutu Atwell O0.5 rec"),
+       st(NFL,"nfl","Mumpfield","LAR","4710855",["receiving.REC"],"under",3.5,"rec","Konata Mumpfield U3.5 rec")],
+  912:[st(CC,"nba","Merrill","CLE","4066757",["nba.REB"],"over",2.5,"REB","Sam Merrill O2.5 reb")],
+  913:[st(UP,"nba","Sensabaugh","UTAH","5105839",["nba.AST"],"over",2.5,"AST","Brice Sensabaugh O2.5 ast")],
+  914:[st(NFL,"nfl","Smith","LAR","4386544",["receiving.REC"],"under",1.5,"rec","Xavier Smith U1.5 rec"),
+       st(NFL,"nfl","Downs","KC","4688813",["receiving.REC"],"over",3.5,"rec","Josh Downs O3.5 rec"),
+       st(NFL,"nfl","Williams","LAR","4430737",["rushing.YDS"],"under",39.5,"rush yds","Kyren Williams U39.5 rush yds")],
+  915:[st(UP,"nba","Cissoko","POR","5081727",["nba.REB"],"over",3.5,"REB","Sidy Cissoko O3.5 reb")],
+};
+const LG = { "401873096": "nfl", "401892845": "nhl", "401910086": "nba", "401910087": "nba", "401910089": "nba", "401920696": "ncaab" };
+const FINALS = Object.fromEntries(Object.entries(LG).map(([ev, lg]) =>
+  [ev, extractGame(JSON.parse(readFileSync(new URL(`./fixtures/espn-${ev}-final.json`, import.meta.url), "utf8")), lg, ev, Date.parse("2026-12-04T09:00Z"))]));
+const COUNTS = { 899: 2, 901: 3, 911: 3, 914: 3 };
+const EXPECT = {
+  897: "win", 898: "win", 899: "loss", 900: "loss", 901: "loss", 902: "loss", 903: "win", 904: "loss", 905: "loss", 906: "loss",
+  907: "loss", 908: "ungradable", 909: "loss", 910: "win", 911: "loss", 912: "win", 913: "win", 914: "win", 915: "win",
+};
+
+test("12/3 finals: all 19 real bets grade as checked by hand against the box scores", () => {
+  for (const ev of Object.keys(LG)) assert.equal(FINALS[ev].state, "post", ev);
+  const got = Object.fromEntries(Object.entries(LEGS).map(([row, legs]) => [row, gradeBet({ legs, legCount: COUNTS[row] || 1 }, FINALS)]));
+  assert.deepEqual(Object.fromEntries(Object.entries(got).map(([r, g]) => [r, g.result])), Object.fromEntries(Object.entries(EXPECT).map(([r, v]) => [r, v])));
+  assert.equal(got[899].legsWon, 1);
+  assert.equal(got[901].legsWon, 2);
+  assert.equal(got[911].legsWon, 2);
+  assert.equal(got[914].legsWon, 3);
+  assert.equal(got[908].reason, "not tracked");
+  assert.match(got[906].finalStats, /Allen 12 REB/);
+  assert.match(got[910].finalStats, /Downs 27/);
+  assert.match(got[900].finalStats, /COL 4-0 DET/);
+  assert.match(got[897].finalStats, /KC 17-10 LAR/);
+});
