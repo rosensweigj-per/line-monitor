@@ -13,8 +13,10 @@ export default async (req: Request) => {
     return new Response("Not found", { status: 404 });
   }
   const store = getStore({ name: "line-monitor", consistency: "strong" });
+  // &open=live (from the /live page) opens that section and keeps it open after Save
+  const open = /^[a-z]+$/.test(url.searchParams.get("open") || "") ? url.searchParams.get("open")! : "";
   const back = (q: string) =>
-    Response.redirect(new URL(`/settings?token=${encodeURIComponent(token)}${q}`, url).toString(), 303);
+    Response.redirect(new URL(`/settings?token=${encodeURIComponent(token)}${open ? `&open=${open}` : ""}${q}`, url).toString(), 303);
 
   if (req.method === "POST") {
     if (url.searchParams.has("reset")) {
@@ -28,7 +30,7 @@ export default async (req: Request) => {
   const saved = await loadSettings(store);
   const env = withSettings((k: string) => Netlify.env.get(k)?.trim(), saved);
   return new Response(
-    renderSettings({ cur: currentSettings(env), token, saved: url.searchParams.has("saved"), custom: Object.keys(saved).length > 0 }),
+    renderSettings({ cur: currentSettings(env), token, saved: url.searchParams.has("saved"), custom: Object.keys(saved).length > 0, open }),
     { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   );
 };
