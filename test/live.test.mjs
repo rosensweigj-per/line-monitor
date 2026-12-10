@@ -359,3 +359,12 @@ test("live page: parlays across games get an 'N-game parlay' header, a bar per l
   assert.match(html, /const parlays = bets\.filter\(multiGame\)/, "cross-game parlays get their own section");
   assert.match(html, /if \(e\.target\.closest\("a"\)\) return;/, "a Box link opens ESPN, not the bet detail");
 });
+
+test("board sends every leg's game, so a cross-game parlay shows a score, bar and box link on each leg", () => {
+  const g = (ev, a, h, state) => ({ ev, lg: "ncaab", state, period: 2, clockSec: 600, start: "", athletes: {}, plays: [],
+    teams: [{ abbr: a, name: a, score: 60, home: false }, { abbr: h, name: h, score: 50, home: true }] });
+  const games = { e1: g("e1", "UML", "SHU", "post"), e2: g("e2", "TOL", "EMU", "in"), e3: g("e3", "SFA", "UTA", "in") };
+  const ml = (ev, team) => ({ ev, lg: "ncaab", kind: "ml", team, label: `${team} ML` });
+  const board = buildBoard({ bets: [{ id: "p", betType: "parlay", stake: 10, payout: 43, legs: [ml("e1", "UML"), ml("e2", "TOL"), ml("e3", "SFA")] }], games });
+  assert.deepEqual(board.games.map((x) => x.ev).sort(), ["e1", "e2", "e3"], "all three legs' games, not just the first");
+});
