@@ -368,3 +368,8 @@ test("board sends every leg's game, so a cross-game parlay shows a score, bar an
   const board = buildBoard({ bets: [{ id: "p", betType: "parlay", stake: 10, payout: 43, legs: [ml("e1", "UML"), ml("e2", "TOL"), ml("e3", "SFA")] }], games });
   assert.deepEqual(board.games.map((x) => x.ev).sort(), ["e1", "e2", "e3"], "all three legs' games, not just the first");
 });
+
+test("live page: single moneyline/spread bets get the game-progress bar too", async () => {
+  const { renderLive } = await import("../lib/livepage.mjs");
+  assert.match(renderLive({ token: "t" }), /body = gbar\(l0\) \+ '<div class="sub">'/);
+});
