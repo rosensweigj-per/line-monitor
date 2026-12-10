@@ -373,3 +373,13 @@ test("live page: single moneyline/spread bets get the game-progress bar too", as
   const { renderLive } = await import("../lib/livepage.mjs");
   assert.match(renderLive({ token: "t" }), /body = gbar\(l0\) \+ '<div class="sub">'/);
 });
+
+test("team names on the page: school for college (short form when long), nickname for pros", async () => {
+  const { teamDisplay } = await import("../lib/live.mjs");
+  assert.equal(teamDisplay({ abbr: "EIU", location: "Eastern Illinois", short: "E Illinois" }, "ncaab"), "Eastern Illinois");
+  assert.equal(teamDisplay({ abbr: "UTM", location: "UT Martin", short: "UT Martin" }, "ncaab"), "UT Martin");
+  assert.equal(teamDisplay({ abbr: "AMCC", location: "Texas A&M-Corpus Christi", short: "TX A&M-CC" }, "ncaab"), "TX A&M-CC", "long school name -> short form");
+  assert.equal(teamDisplay({ abbr: "LONG", location: "A Very Long School Name Here", short: "Also A Very Long Short Name" }, "cfb"), "LONG");
+  assert.equal(teamDisplay({ abbr: "CHI", location: "Chicago", short: "Bulls" }, "nba"), "Bulls");
+  assert.equal(teamDisplay({ abbr: "KC", location: "Kansas City", short: "" }, "nfl"), "KC", "no nickname -> abbreviation");
+});
