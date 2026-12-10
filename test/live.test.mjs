@@ -348,3 +348,14 @@ test("live page: later bets render in a collapsed list", () => {
   assert.match(html, /function renderLater/);
   assert.match(html, /No bets today/);
 });
+
+test("live page: parlays across games get an 'N-game parlay' header, a bar per leg, and each leg's own box score link", async () => {
+  const { renderLive } = await import("../lib/livepage.mjs");
+  const html = renderLive({ token: "t" });
+  assert.match(html, /gamesIn\(b\)\.length \+ "-game parlay"/);
+  assert.match(html, /b\.legs\.length \+ "-leg SGP"/);
+  assert.match(html, /function gbar\(l\)/, "moneyline/spread legs get a game-progress bar");
+  assert.match(html, /aria-label="ESPN box score for this leg"/);
+  assert.match(html, /const parlays = bets\.filter\(multiGame\)/, "cross-game parlays get their own section");
+  assert.match(html, /if \(e\.target\.closest\("a"\)\) return;/, "a Box link opens ESPN, not the bet detail");
+});
