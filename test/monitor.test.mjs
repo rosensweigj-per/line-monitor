@@ -383,6 +383,8 @@ test("settings form round-trips and overrides env vars in a run", async () => {
     ALERT_TTL_MIN: "10",
     ALERT_MAX_INDIVIDUAL: "5",
     CONFIRM_ML: "0",
+    LOCK_ALERTS: "0",
+    LOCK_MIN: "0.5",
     CONS_REQUIRED: "0",
     ALERT_PRICING: "pinnacle",
     TIP_INTERVAL_MIN: "5",
@@ -2433,4 +2435,85 @@ test("book names match exactly, never by substring (tracker fix 12/4: 'Betr' is 
   assert.equal(bookKeyFromName("DraftKings"), "draftkings");
   assert.equal(bookKeyFromName("theScore Bet"), "espnbet");
   assert.equal(bookKeyFromName("Hard Rock Bet"), "hardrockbet");
+});
+
+// --- locks, middles and gaps against open bets (spec 12/14) ---
+test("lock math: the 12/14 Demin case, middles, gaps, no lock, bonus bets, several open bets", async () => {
+  const { hedgeFlags } = await import("../lib/bets.mjs");
+  const held = (o) => ({ market: "player_assists", side: "Egor Demin Under", player: "Egor Demin", ou: "Under", point: 2.5, book: "BetRivers", bookKey: "betrivers", odds: 120, stake: 5, payout: 11, legs: 1, ...o });
+  const alert = (o) => ({ market: "player_assists", side: "Over", player: "Egor Demin", point: 2.5, odds: 158, bookKey: "fanduel", ...o });
+  // spec check: S1 5, d1 2.20, d2 2.58 -> flat $5 +$1.00 / +$2.90; S2* $4.26 -> +$1.74 either way
+  let f = hedgeFlags(alert(), [held()], 5);
+  assert.equal(f[0].level, "lock");
+  assert.match(f[0].text, /^🔒 Lock with your BR Under 2\.5 \+120 \(\$5\): bet \$5 here → \+\$1\.00 \/ \+\$2\.90 · or \$4\.26 → \+\$1\.74 either way/);
+  assert.equal(f[0].lock, 1.74);
+  // no lock at -140: hedge + worst case
+  f = hedgeFlags(alert({ odds: -140 }), [held()], 5);
+  assert.match(f[0].text, /possible hedge · no lock · worst case −\$1\.43 if Over 2\.5 wins/);
+  // middle: held Under 2.5 + Over 1.5 -> both win at exactly 2
+  f = hedgeFlags(alert({ point: 1.5, odds: -200 }), [held()], 5);
+  assert.equal(f[0].level, "middle");
+  assert.match(f[0].text, /both win at exactly 2 \(\+\$8\.50\) · otherwise \+\$1\.00 \/ −\$2\.50/);
+  // gap: held Under 1.5 + Over 2.5 -> both lose at exactly 2
+  f = hedgeFlags(alert(), [held({ point: 1.5 })], 5);
+  assert.equal(f[0].level, "gap");
+  assert.match(f[0].text, /both lose at exactly 2/);
+  // whole-number totals: push noted
+  f = hedgeFlags({ market: "totals", side: "Over", point: 44, odds: 120 }, [held({ market: "totals", side: "Under", ou: "", point: 44, odds: 110, payout: 10.5 })], 5);
+  assert.match(f[0].text, /push at 44/);
+  // spreads: held Knicks +3.5, alert Celtics -2.5 -> middle when Celtics win by 3
+  f = hedgeFlags({ market: "spreads", side: "Boston Celtics", point: -2.5, odds: -110 }, [held({ market: "spreads", side: "New York Knicks", point: 3.5, odds: -110, payout: 19.09 })], 10);
+  assert.match(f[0].text, /↔ Middle .* both win at exactly Celtics by 3/);
+  // bonus bet: win = payout (net), loss 0 -> lock whenever the other side pays
+  f = hedgeFlags({ market: "h2h", side: "UAB Blazers", odds: -250 }, [held({ market: "h2h", side: "Nicholls St Colonels", point: null, odds: 800, stake: 50, payout: 400, bonus: true })], 10);
+  assert.equal(f[0].level, "lock");
+  assert.equal(f[0].stakeEq, 285.71); // 400 / 1.4
+  // several open bets on the same side are summed
+  f = hedgeFlags(alert(), [held(), held({ odds: 110, stake: 5, payout: 10.5 })], 5);
+  assert.match(f[0].text, /\+120\/\+110 \(\$10\)/);
+  // parlays are skipped
+  assert.deepEqual(hedgeFlags(alert(), [held({ legs: 3 })], 5), []);
+});
+
+test("lock scan: finds the other side at another book in this run's odds, never the same book, minimum lock", async () => {
+  const { findLocks } = await import("../lib/locks.mjs");
+  const open = parseOpenBets([HEADER, betRow({ id: "d", book: "BetRivers", odds: "120", stake: "5", potentialPayout: "11", legs: "1", status: "pending", gameKey: "ev1|player_assists|Egor Demin Under|2.5" })]);
+  const ast = (o, u) => ({ key: "player_assists", outcomes: [{ name: "Over", description: "Egor Demin", price: o, point: 2.5 }, { name: "Under", description: "Egor Demin", price: u, point: 2.5 }] });
+  const ev = { id: "ev1", commence_time: new Date(NOW + 3600e3).toISOString(), away_team: "Brooklyn Nets", home_team: "Detroit Pistons", bookmakers: [
+    { key: "betrivers", markets: [ast(200, 120)] },  // the bet's own book: never used
+    { key: "fanduel", markets: [ast(158, -200)] },
+    { key: "draftkings", markets: [ast(140, -170)] },
+  ] };
+  const L = findLocks(open, { ev1: ev }, { stakeOf: () => 5, minLock: 0.5, now: NOW, sportOf: () => "basketball_nba" });
+  assert.equal(L.length, 1);
+  assert.equal(L[0].hit.bookKey, "fanduel", "best lock, not the bet's own book");
+  assert.equal(L[0].lock, 1.74);
+  assert.equal(L[0].hit.pick, "Egor Demin Over 2.5");
+  assert.equal(findLocks(open, { ev1: ev }, { stakeOf: () => 5, minLock: 2, now: NOW }).length, 0, "below the minimum");
+});
+
+test("lock alerts: pushed once per open bet and book, high priority, even below the EV threshold; off switch", async () => {
+  const csv = [HEADER.join(","), betRow({ id: "d", book: "BetRivers", odds: "120", stake: "5", potentialPayout: "11", legs: "1", status: "pending", gameKey: "g1|h2h|Knicks|" }).join(",")].join("\n");
+  // Knicks held +120 at BR; FanDuel Celtics +105 (2.5% EV vs a 50/50 Pinnacle: below the 3% bar) locks about $0.63
+  const g = game({ pin: [h2h(-110, -110)], books: { fanduel: [h2h(105, -125)] } });
+  const mk = (envs) => {
+    const h = harness({ BET_TRACKER_CSV_URL: "https://docs.google.com/spreadsheets/d/e/x/pub?output=csv", ...envs }, [g]);
+    const inner = globalThis.fetch;
+    globalThis.fetch = async (u, o) => (String(u).startsWith("https://docs.google.com/") ? new Response(csv) : inner(u, o));
+    return h;
+  };
+  let h = mk({});
+  await h.run();
+  const lockPush = h.pushes.find((p) => /^🔒 LOCK/.test(p.body.title));
+  assert.ok(lockPush, "lock alert sent");
+  assert.match(lockPush.body.title, /^🔒 LOCK \+\$0\.6\d · Celtics ML \+105 @ FD/);
+  assert.ok(!h.pushes.some((p) => !/^🔒 LOCK/.test(p.body.title)), "no regular alert: below the EV threshold");
+  assert.equal(lockPush.body.priority, "1");
+  assert.match(lockPush.body.message, /🔒 Lock with your BR Knicks ML \+120 \(\$5\)/);
+  const n = h.pushes.length;
+  await h.run(NOW + 6 * 60e3, true);
+  assert.equal(h.pushes.filter((p) => /^🔒 LOCK/.test(p.body.title)).length, 1, "not repeated");
+  h = mk({ LOCK_ALERTS: "0" });
+  await h.run();
+  assert.ok(!h.pushes.some((p) => /^🔒 LOCK/.test(p.body.title)), "off switch");
 });

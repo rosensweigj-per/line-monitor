@@ -257,3 +257,19 @@ fair (American, no-vig), pinPrice, ev, fairSource (Pin alt / Pin ladder / model)
   Legs that work against each other make it worse; the page warns on both-teams sides, Over and Under on the same line,
   and a game total paired with a player prop the other way. Anytime TD isn't included (books post only the Yes side,
   so there's no fair price).
+
+## 14. Locks, middles and gaps with open bets (since 12/14; info only)
+- When an alert (or the check page, or an edge card) is the other side of an open single bet at a different book, the
+  "already bet" flag now does the math with the alert's flat stake:
+  - Same number: `🔒 Lock with your BR Under 2.5 +120 ($5): bet $5 here → +$1.00 / +$2.90 · or $4.26 → +$1.74 either
+    way` when a guaranteed profit exists (equal-profit stake S2* = (held win + held loss) / d2; a bonus bet's win is its
+    payout and its loss is 0). Otherwise `possible hedge · no lock · worst case −$X if <side> wins`.
+  - Different numbers: `↔ Middle … both win at exactly 2 (+$A) · otherwise +$B / −$C`, or `⚠ Gap … both lose at …`.
+    Whole-number totals and props note `push at N`; props note `voids if he sits`.
+  - Several open bets on the same side are summed. Parlays are skipped. Same book: the strong "never opposite sides at
+    one book" warning, no math.
+- Lock alerts below the EV threshold: each scan also checks open single bets against the other side at every other
+  enabled book in the odds it already pulled (no extra credits). A lock of `LOCK_MIN` ($0.50) or more is pushed at high
+  priority, titled `🔒 LOCK +$x · <pick> <odds> @ <book>`, once per open bet and book (again only if the lock grows by
+  $0.50+). Settings: "Alert on locks below threshold" (`LOCK_ALERTS`, default on) and "Smallest lock to alert".
+- The check page recomputes the box at the current price, so a moved line shows whether the lock still holds.
