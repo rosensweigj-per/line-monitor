@@ -1706,7 +1706,7 @@ test("phone bottom bars: Edges (Best $, SGP, Settings, Refresh, Scan now), Best 
   assert.match(bar, /href="\/best\?token=t">Best \$/);
   assert.match(bar, /href="\/sgp\?token=t">SGP/);
   assert.match(bar, /href="\/settings\?token=t" aria-label="Settings">/);
-  assert.match(bar, /<form method="post" action="\/edges\?token=t"[^>]*>\s*<button type="submit">Scan now<\/button>/);
+  assert.match(bar, /<form method="post" action="\/edges\?token=t"[^>]*>\s*<button type="submit" aria-label="Scan now">Scan<\/button>/);
   assert.match(html, /@media \(max-width:700px\)\{\s*header \.actions\{display:none !important\}/);
 });
 
@@ -2516,4 +2516,62 @@ test("lock alerts: pushed once per open bet and book, high priority, even below 
   h = mk({ LOCK_ALERTS: "0" });
   await h.run();
   assert.ok(!h.pushes.some((p) => /^🔒 LOCK/.test(p.body.title)), "off switch");
+});
+
+// --- arbs & middles between two books (edges page only) ---
+test("arbs: both sides at two books for a guaranteed profit; never one book; ignored below the minimum", async () => {
+  const { arbsInGame } = await import("../lib/arbs.mjs");
+  const g = game({ pin: [h2h(-110, -110)], books: { fanduel: [h2h(120, -150)], draftkings: [h2h(-150, 118)], betmgm: [h2h(-110, -110)] } });
+  const items = arbsInGame(g, "basketball_nba", { markets: ["h2h"] });
+  assert.equal(items.length, 1);
+  const a = items[0];
+  assert.equal(a.type, "arb");
+  assert.deepEqual(a.legs.map((l) => [l.book, l.text, l.odds]), [["FD", "Celtics ML", 120], ["DK", "Knicks ML", 118]]);
+  const inv = 1 / 2.2 + 1 / 2.18;
+  assert.ok(Math.abs(a.pct - (1 / inv - 1)) < 1e-12);
+  assert.ok(a.legs.every((l) => Math.abs(l.stake * dec(l.odds) - 100 / inv) < 0.02), "equal payout either way");
+  assert.match(a.text, /per \$100\) → \+\$9\.\d\d either way/);
+  assert.equal(arbsInGame(g, "basketball_nba", { markets: ["h2h"], minArb: 0.2 }).length, 0);
+  // same book on both sides is never an arb
+  const one = game({ pin: [h2h(-110, -110)], books: { fanduel: [{ key: "h2h", outcomes: [{ name: "Celtics", price: 120 }, { name: "Knicks", price: 118 }] }] } });
+  assert.equal(arbsInGame(one, "basketball_nba", { markets: ["h2h"] }).length, 0);
+});
+
+test("middles: EV = sum of the two legs' EVs vs the consensus at each number; half-point lines only; skipped books", async () => {
+  const { arbsInGame } = await import("../lib/arbs.mjs");
+  // consensus: Celtics -2.5 and Knicks +3.5 both priced by 3+ other books at -110/-110 (50%)
+  const sp = (pt, h, a) => ({ key: "spreads", outcomes: [{ name: "Celtics", price: h, point: -pt }, { name: "Knicks", price: a, point: pt }] });
+  const both = () => [{ key: "spreads", outcomes: [...sp(2.5, -110, -110).outcomes, ...sp(3.5, -110, -110).outcomes] }];
+  const g = game({ pin: both(), books: {
+    fanduel: [sp(2.5, 105, -125)],          // Celtics -2.5 +105
+    hardrockbet: [sp(3.5, -130, 110)],      // Knicks +3.5 +110
+    draftkings: both(), betmgm: both(), williamhill_us: both(),
+  } });
+  const mids = arbsInGame(g, "basketball_nba", { markets: ["spreads"], minMiddle: -1 }).filter((x) => x.type === "middle" && x.legs.some((l) => l.book === "FD") && x.legs.some((l) => l.book === "HR"));
+  assert.ok(mids.length >= 1);
+  const m = mids[0];
+  assert.match(m.text, /both win at exactly Celtics by 3/);
+  const evFD = 0.5 * dec(105) - 1, evHR = 0.5 * dec(110) - 1;
+  assert.ok(Math.abs(m.pct - (evFD + evHR) / 2) < 1e-9, "EV is the average of the legs' EVs");
+  // whole-number lines are skipped (pushes)
+  const w = game({ pin: [sp(3, -110, -110)], books: { fanduel: [sp(3, 105, -125)], hardrockbet: [sp(4, -130, 110)] } });
+  assert.equal(arbsInGame(w, "basketball_nba", { markets: ["spreads"], minMiddle: -1 }).filter((x) => x.type === "middle").length, 0);
+  // books turned off are left out
+  assert.ok(!arbsInGame(g, "basketball_nba", { markets: ["spreads"], minMiddle: -1, skipBooks: new Set(["fanduel"]) }).some((x) => x.legs.some((l) => l.book === "FD")));
+});
+
+test("arbs store: a new pull replaces that game's markets, started games drop off; edges page lists them collapsed", async () => {
+  const { updateArbs, flatArbs } = await import("../lib/arbs.mjs");
+  const g = game({ pin: [h2h(-110, -110)], books: { fanduel: [h2h(120, -150)], draftkings: [h2h(-150, 118)] } });
+  let st = updateArbs({}, [{ game: g, sportKey: "basketball_nba", markets: ["h2h", "spreads", "totals"] }], { now: NOW });
+  assert.equal(flatArbs(st).length, 1);
+  const g2 = game({ pin: [h2h(-110, -110)], books: { fanduel: [h2h(-110, -110)], draftkings: [h2h(-110, -110)] } });
+  st = updateArbs(st, [{ game: g2, sportKey: "basketball_nba", markets: ["h2h", "spreads", "totals"] }], { now: NOW + 60e3 });
+  assert.equal(flatArbs(st).length, 0, "the arb is gone in the new pull");
+  st = updateArbs({ g1: { at: NOW, items: [{ start: new Date(NOW - 1).toISOString(), pct: 0.02 }] } }, [], { now: NOW });
+  assert.deepEqual(st, {}, "started games drop off");
+  const html = renderEdges({ edges: {}, now: NOW, token: "t", arbs: flatArbs(updateArbs({}, [{ game: g, sportKey: "basketball_nba", markets: ["h2h"] }], { now: NOW })) });
+  assert.match(html, /<details class="closestbox"><summary><h2 style="display:inline">Arbs &amp; middles<\/h2> <span class="sub">1 · info only, not alerted<\/span>/);
+  assert.match(html, /Celtics ML \+120 @ FD \+ Knicks ML \+118 @ DK/);
+  assert.doesNotMatch(renderEdges({ edges: {}, now: NOW, token: "t" }), /Arbs &amp; middles/);
 });

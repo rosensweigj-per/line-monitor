@@ -7,6 +7,7 @@ import { loadSettings, withSettings } from "../../lib/settings.mjs";
 import { betFlags, loadOpenBets } from "../../lib/bets.mjs";
 import { loadNotes, noteLines } from "../../lib/notes.mjs";
 import { injuryFlags, loadInjuries } from "../../lib/injuries.mjs";
+import { flatArbs } from "../../lib/arbs.mjs";
 
 // GET  /edges?token=RUN_TOKEN -> phone-friendly page of the edges from each sport's latest pull.
 // POST /edges?token=RUN_TOKEN -> "Scan now" button: full scan (ignores cadence and quiet hours), then back to the page.
@@ -22,7 +23,7 @@ export default async (req: Request) => {
     const back = new URL(`/edges?token=${encodeURIComponent(token)}&scanned=1`, url);
     return Response.redirect(back.toString(), 303);
   }
-  const [edges, state, lastRun, saved, alerts, closest, daily] = await Promise.all([
+  const [edges, state, lastRun, saved, alerts, closest, daily, arbStore] = await Promise.all([
     store.get("edges", { type: "json" }),
     store.get("state", { type: "json" }),
     store.get("lastRun", { type: "json" }),
@@ -30,7 +31,9 @@ export default async (req: Request) => {
     store.get("alerts", { type: "json" }),
     store.get("closest", { type: "json" }),
     store.get("daily", { type: "json" }),
+    store.get("arbs", { type: "json" }),
   ]);
+  const arbs = flatArbs(arbStore).filter((a: any) => Date.parse(a.start) > Date.now());
   const today = (daily as any)?.[new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" })] || null;
   const env = withSettings((k: string) => Netlify.env.get(k)?.trim(), saved);
   setFlatStakes(env);
@@ -39,7 +42,7 @@ export default async (req: Request) => {
   const { notes } = await loadNotes(store, env);
   const injuries = await loadInjuries(store);
   const flagsFor = (h: any) => [...betFlags(h, open), ...noteLines(h, notes).map((text) => ({ level: "note", text })), ...injuryFlags(h, injuries)];
-  return new Response(renderEdges({ edges, state, lastRun, now: Date.now(), token, scanned: url.searchParams.has("scanned"), shortcutBooks, flagsFor, alerts: alerts || [], closest, today }), {
+  return new Response(renderEdges({ edges, state, lastRun, now: Date.now(), token, scanned: url.searchParams.has("scanned"), shortcutBooks, flagsFor, alerts: alerts || [], closest, today, arbs }), {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
 };

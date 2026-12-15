@@ -273,3 +273,15 @@ fair (American, no-vig), pinPrice, ev, fairSource (Pin alt / Pin ladder / model)
   priority, titled `🔒 LOCK +$x · <pick> <odds> @ <book>`, once per open bet and book (again only if the lock grows by
   $0.50+). Settings: "Alert on locks below threshold" (`LOCK_ALERTS`, default on) and "Smallest lock to alert".
 - The check page recomputes the box at the current price, so a moved line shows whether the lock still holds.
+
+## 15. Arbs & middles between two books (since 12/15; edges page only, never pushed)
+- From the odds each scan already pulled (main lines for pulled sports, props for pulled games), no extra credits.
+- Arb: both sides of the same number at two different enabled books add up to a guaranteed return of `ARB_MIN` (1%)
+  or more. Shown with the split per $100 that pays the same either way.
+- Middle: half-point lines at two books with a window where both win (e.g. Chiefs −2.5 at FD + Bills +3.5 at HR). Its
+  EV is the average of the two legs' EVs against the consensus fair price at each leg's own number (so no window model
+  is needed); listed when that is `MIDDLE_MIN_EV` (1%) or more. Shows the outcomes at the flat main stake and the chance
+  both win (P(A) + P(B) − 1). Whole-number lines are skipped (pushes).
+- Edges page: a collapsed "Arbs & middles" section, best first, up to 20, with when each was found. Kept per game until
+  the next pull of that game's markets replaces it; started games drop off. `ARBS=0` turns it off.
+- Not alerted on purpose: arbs between US books are rare and small, and betting both sides gets accounts limited.
