@@ -2573,5 +2573,5 @@ test("arbs store: a new pull replaces that game's markets, started games drop of
   const html = renderEdges({ edges: {}, now: NOW, token: "t", arbs: flatArbs(updateArbs({}, [{ game: g, sportKey: "basketball_nba", markets: ["h2h"] }], { now: NOW })) });
   assert.match(html, /<details class="closestbox"><summary><h2 style="display:inline">Arbs &amp; middles<\/h2> <span class="sub">1 · info only, not alerted<\/span>/);
   assert.match(html, /Celtics ML \+120 @ FD \+ Knicks ML \+118 @ DK/);
-  assert.doesNotMatch(renderEdges({ edges: {}, now: NOW, token: "t" }), /Arbs &amp; middles/);
+  assert.match(renderEdges({ edges: {}, now: NOW, token: "t" }), /<b>Arbs &amp; middles<\/b> · none right now · checked every scan/);
 });
