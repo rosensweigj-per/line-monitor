@@ -2490,6 +2490,18 @@ test("lock scan: finds the other side at another book in this run's odds, never 
   assert.equal(L[0].lock, 1.74);
   assert.equal(L[0].hit.pick, "Egor Demin Over 2.5");
   assert.equal(findLocks(open, { ev1: ev }, { stakeOf: () => 5, minLock: 2, now: NOW }).length, 0, "below the minimum");
+  // 12/14 for real: Demin Over 2.5 at FD is already open (row 1103), so the lock is taken: no alert for either side
+  const both = parseOpenBets([HEADER,
+    betRow({ id: "u", book: "BetRivers", odds: "120", stake: "5", potentialPayout: "11", legs: "1", status: "pending", gameKey: "ev1|player_assists|Egor Demin Under|2.5" }),
+    betRow({ id: "o", book: "FanDuel", odds: "158", stake: "5", potentialPayout: "12.9", legs: "1", status: "pending", gameKey: "ev1|player_assists|Egor Demin Over|2.5" }),
+  ]);
+  assert.equal(findLocks(both, { ev1: ev }, { stakeOf: () => 5, minLock: 0.5, now: NOW }).length, 0, "already hedged");
+  // another player in the same game doesn't count as a hedge
+  const other = parseOpenBets([HEADER,
+    betRow({ id: "u", book: "BetRivers", odds: "120", stake: "5", potentialPayout: "11", legs: "1", status: "pending", gameKey: "ev1|player_assists|Egor Demin Under|2.5" }),
+    betRow({ id: "w", book: "FanDuel", odds: "150", stake: "5", potentialPayout: "12.5", legs: "1", status: "pending", gameKey: "ev1|player_assists|Danny Wolf Over|2.5" }),
+  ]);
+  assert.equal(findLocks(other, { ev1: ev }, { stakeOf: () => 5, minLock: 0.5, now: NOW }).length, 1);
 });
 
 test("lock alerts: pushed once per open bet and book, high priority, even below the EV threshold; off switch", async () => {
