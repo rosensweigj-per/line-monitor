@@ -169,7 +169,15 @@ test("bet level: parlay lost once any leg is lost, DNP legs void, 'if it ends no
   assert.equal(lost.endsNow, -10);
   const withDnp = evalBet({ ...sgp, legs: [sgp.legs[0], leg({ player: "Guy", stat: ["nba.PTS"], side: "over", line: 1.5 })] }, games);
   assert.equal(withDnp.status, "hit"); // remaining leg hit, DNP leg void
-  assert.equal(withDnp.endsNow, 30);
+  assert.equal(withDnp.endsNow, null, "a void leg reprices the parlay (and can drop a boost): logged payout no longer applies");
+  assert.match(withDnp.text, /void leg: book reprices, check book/);
+  // 12/16 DK SGP: 3 legs on the slip, 2 tracked (Pritchard had no leg data), both hit -> not a full-payout win
+  const partly = evalBet({ ...sgp, legCount: 3, legs: [sgp.legs[0]] }, games);
+  assert.equal(partly.status, "checkbook");
+  assert.match(partly.text, /1 of 1 tracked legs hit · 2 legs not tracked — check book/);
+  assert.equal(partly.endsNow, null);
+  // a tracked leg that lost still settles it as a loss
+  assert.equal(evalBet({ ...sgp, legCount: 3 }, games).status, "lost");
   const bonus = evalBet({ id: "b", legs: [sgp.legs[0]], stake: 5, payout: 20, bonus: true, betType: "prop" }, games);
   assert.equal(bonus.endsNow, 20); // bonus: payout is profit, stake not at risk
   const losingBonus = evalBet({ id: "c", legs: [leg({ pid: "1", player: "Allen", stat: ["nba.REB"], side: "under", line: 7.5 })], stake: 5, payout: 20, bonus: true, betType: "prop" }, games);
