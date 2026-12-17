@@ -165,6 +165,11 @@ It reads the Bet Tracker sheet's Pending tab (published CSV) only to tag alerts;
   `STAKE_PROP` $5 on props (about 1% and 0.5% of a $1,000 bankroll, roughly quarter-Kelly for a +4–5% edge). Editable
   on Settings; 0 goes back to the older EV tiers ($10–30).
 - Review after about 50 real bets: average CLV +2% or better → keep (consider 1.5%); under +1% → back to $5.
+- **12/17 change (review passed: 126 consensus alerts, CLV +3.9%, 83% beat the close):** props graded A/A+ (EV 6%+)
+  stake `STAKE_PROP_A` $10; B/C props stay `STAKE_PROP` $5; main lines stay `STAKE_MAIN` $10 at any grade. Shown on
+  alerts, edge cards, Check price and lock math (stake by the grade at the price you bet). Settings: "Stake, props
+  B/C" and "Stake, props A/A+". Next review after 50 alert bets at the new stakes or 12/31: roll A/A+ back to $5 if
+  A/A+ CLV < +3% or overall < +1%; consider $15 / $7.50 if overall ≥ +3% and A/A+ clearly beats B.
 
 ## 9b. Only alert when consensus agrees (since 11/27)
 - Default on (`CONS_REQUIRED`, Settings → "Only alert when consensus agrees"). An edge is pushed only if the no-vig

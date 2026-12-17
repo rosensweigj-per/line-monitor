@@ -395,6 +395,7 @@ test("settings form round-trips and overrides env vars in a run", async () => {
     ALT_DAILY_CAP: "100",
     STAKE_MAIN: "10",
     STAKE_PROP: "5",
+    STAKE_PROP_A: "10",
     MAX_ODDS: "300",
     MIN_ODDS_MAIN: "-150",
     EV_BUMP_americanfootball_nfl: "0", EV_BUMP_americanfootball_ncaaf: "0", EV_BUMP_basketball_nba: "0",
@@ -2350,7 +2351,7 @@ test("flat stakes: $10 main lines and $5 props by default, editable, 0 = the old
   const big = { ev: 0.13, odds: -110, market: "spreads" };
   setFlatStakes(() => undefined);
   assert.equal(stakeFor(big), 10);
-  assert.equal(stakeFor({ ...big, market: "player_points" }), 5);
+  assert.equal(stakeFor({ ...big, market: "player_points" }), 10); // 13% EV prop = A+: $10 since 12/17
   setFlatStakes((k) => ({ STAKE_MAIN: "20", STAKE_PROP: "10" })[k]);
   assert.equal(stakeFor(big), 20);
   assert.equal(stakeFor({ ...big, market: "player_points" }), 10);
@@ -2586,4 +2587,22 @@ test("arbs store: a new pull replaces that game's markets, started games drop of
   assert.match(html, /<details class="closestbox"><summary><h2 style="display:inline">Arbs &amp; middles<\/h2> <span class="sub">1 · info only, not alerted<\/span>/);
   assert.match(html, /Celtics ML \+120 @ FD \+ Knicks ML \+118 @ DK/);
   assert.match(renderEdges({ edges: {}, now: NOW, token: "t" }), /<b>Arbs &amp; middles<\/b> · none right now · checked every scan/);
+});
+
+test("stakes since 12/17: A/A+ props $10, B/C props $5, main lines $10 at any grade; editable; 0 keeps props flat", async () => {
+  const { setFlatStakes, stakeFor, gradeFor } = await import("../lib/scan.mjs");
+  setFlatStakes(() => undefined);
+  const prop = (ev) => ({ market: "player_assists", ev, odds: 120 });
+  assert.equal(gradeFor(prop(0.06)), "A");
+  assert.equal(stakeFor(prop(0.088)), 10, "A+ prop");
+  assert.equal(stakeFor(prop(0.06)), 10, "A prop (6.0%)");
+  assert.equal(stakeFor(prop(0.0594)), 5, "B prop (5.9% shows as 5.9)");
+  assert.equal(stakeFor(prop(0.041)), 5, "B prop");
+  assert.equal(stakeFor({ market: "h2h", ev: 0.09, odds: 150 }), 10, "main line any grade");
+  setFlatStakes((k) => ({ STAKE_PROP_A: "15", STAKE_PROP: "7.5" })[k]);
+  assert.equal(stakeFor(prop(0.07)), 15);
+  assert.equal(stakeFor(prop(0.04)), 7.5);
+  setFlatStakes((k) => ({ STAKE_PROP_A: "0" })[k]);
+  assert.equal(stakeFor(prop(0.09)), 5, "A/A+ off -> the B/C stake");
+  setFlatStakes((k) => ({ STAKE_MAIN: "0", STAKE_PROP: "0" })[k]); // leave the old tiers for later tests
 });
