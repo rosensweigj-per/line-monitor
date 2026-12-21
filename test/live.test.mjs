@@ -391,3 +391,13 @@ test("team names on the page: school for college (short form when long), nicknam
   assert.equal(teamDisplay({ abbr: "CHI", location: "Chicago", short: "Bulls" }, "nba"), "Bulls");
   assert.equal(teamDisplay({ abbr: "KC", location: "Kansas City", short: "" }, "nfl"), "KC", "no nickname -> abbreviation");
 });
+
+test("football stats never borrow another group's column: a QB with no carries has 0 rushing yards, not his passing yards", async () => {
+  const { statValue } = await import("../lib/live.mjs");
+  const cousins = { stats: { "passing.C/ATT": "5/9", "passing.YDS": "45", "passing.TD": "0" } };
+  assert.equal(statValue(cousins, "rushing.YDS"), 0, "12/21: was 45 (his passing yards)");
+  assert.equal(statValue(cousins, "passing.YDS"), 45);
+  assert.equal(statValue({ stats: { ...cousins.stats, "rushing.CAR": "2", "rushing.YDS": "7" } }, "rushing.YDS"), 7);
+  // NHL goalies still read from whichever group has the label
+  assert.equal(statValue({ stats: { "goalies.SV": "28" } }, "nhl.SV"), 28);
+});
