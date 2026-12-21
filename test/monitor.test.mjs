@@ -839,7 +839,9 @@ test("sheet is only read: readonly scope, values GET, flags land in the alert, f
   assert.ok(google.every((c) => c.u.startsWith("https://oauth2.googleapis.com/token") || c.method === "GET"), "only GETs to Sheets");
   assert.ok(google.some((c) => /\/spreadsheets\/1-B7rhvOf9bto3u-P_cgtyBJ2I87n13i9bbtxvANyWrY\/values\/Pending!A%3AT\?/.test(c.u)));
   assert.ok(!google.some((c) => /:batchUpdate|:append|:clear|values\/[^?]*\?.*valueInputOption/.test(c.u)));
-  assert.match(h.pushes[0].body.message, /✓ You have \$10 on this \(BetRivers \+105\)/);
+  // since 12/21 an edge you already hold isn't alerted at all (it stays on the edges page with its ✓ flag)
+  assert.ok(!h.pushes.some((p) => /Celtics ML/.test(p.body.message || "")), "already bet: no alert");
+  assert.deepEqual(s.skippedAlreadyBet, ["Celtics ML"]);
   assert.deepEqual(s.bets, { open: 1 });
 
   // sheet down -> alert still goes out, error reported
@@ -897,7 +899,7 @@ test("published CSV: parsed (quotes, commas, newlines), only GET, flags in alert
   const s = await h.run();
   assert.deepEqual(csvCalls, ["GET"]);
   assert.deepEqual(s.bets, { open: 1 });
-  assert.match(h.pushes[0].body.message, /✓ You have \$10 on this \(DraftKings \+121\)/);
+  assert.deepEqual(s.skippedAlreadyBet, ["Celtics ML"], "already bet at DraftKings: no alert");
 
   // a non-CSV page (link not published as CSV) reports a clear error and still alerts
   const h2 = harness({ BET_TRACKER_CSV_URL: url }, [edgeGame()]);
@@ -1564,14 +1566,15 @@ test("crowd note: Pinnacle catching up to the books is VERIFY; an old previous p
   games[0].bookmakers[1].markets = [h2h(127, -152)];
   await h.run(NOW + 6 * 60e3);
   assert.equal(h.mem.edges.basketball_nba.hits[0].pinMoved, "against");
-  assert.match(h.pushes.at(-1).body.message, /VERIFY: also \+EV at HR — Pinnacle is moving toward the books' price/);
+  // (no re-alert for a 2-cent improvement since 12/21; the note is on the edge itself)
+  assert.match(formatHit(h.mem.edges.basketball_nba.hits[0]), /VERIFY: also \+EV at HR — Pinnacle is moving toward the books' price/);
   // an hour later Pinnacle has moved back toward this side, but the previous pull is too old to say who moved
   games[0].bookmakers[0].markets = [h2h(-110, -110)];
   games[0].bookmakers[0].last_update = new Date(NOW + 68 * 60e3).toISOString();
   games[0].bookmakers[1].markets = [h2h(129, -154)];
   await h.run(NOW + 70 * 60e3);
   assert.equal(h.mem.edges.basketball_nba.hits[0].pinMoved, null);
-  assert.match(h.pushes.at(-1).body.message, /VERIFY: also \+EV at HR — books may be moving on news/);
+  assert.match(formatHit(h.mem.edges.basketball_nba.hits[0]), /VERIFY: also \+EV at HR — books may be moving on news/);
 });
 
 test("next scan: earliest sport due on a 5-minute mark; after hours it is the next start hour", async () => {
@@ -2629,4 +2632,25 @@ test("sheet copies: pages take a copy up to 15 min old; a slow or failed Google 
     const n = await loadNotes(store, env, NOW);
     assert.equal(n.notes.length, 1, "notes fall back too");
   } finally { globalThis.fetch = inner; }
+});
+
+test("alert dedupe (12/21): one alert per selection across books; again only when EV improves 2+ points; never for bets already held", async () => {
+  // FanDuel Celtics +110 vs a 50/50 Pinnacle -> 5% EV
+  const games = [edgeGame()];
+  const h = harness({}, games);
+  await h.run();
+  assert.equal(h.pushes.length, 1);
+  // one cent better: no repeat
+  games[0].bookmakers[1].markets = [h2h(111, -131)];
+  await h.run(NOW + 6 * 60e3, true);
+  assert.equal(h.pushes.length, 1, "tiny improvement: no re-alert");
+  // the best price moves to another book at the same price: same selection, no repeat
+  games[0].bookmakers[1].markets = [h2h(105, -125)];
+  games[0].bookmakers.push({ key: "betrivers", markets: [h2h(111, -131)] });
+  await h.run(NOW + 12 * 60e3, true);
+  assert.equal(h.pushes.length, 1, "another book: no re-alert");
+  // a real improvement (EV +2 points or more): alert again
+  games[0].bookmakers[1].markets = [h2h(116, -136)];
+  await h.run(NOW + 18 * 60e3, true);
+  assert.equal(h.pushes.length, 2, "EV up 2.5+ points: re-alert");
 });
