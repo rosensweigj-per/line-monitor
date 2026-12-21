@@ -401,3 +401,40 @@ test("football stats never borrow another group's column: a QB with no carries h
   // NHL goalies still read from whichever group has the label
   assert.equal(statValue({ stats: { "goalies.SV": "28" } }, "nhl.SV"), 28);
 });
+
+test("live page script parses (a stray quote once blanked the page)", async () => {
+  const { renderLive } = await import("../lib/livepage.mjs");
+  const js = renderLive({ token: "t" }).split("<script>")[1].split("</script>")[0];
+  assert.doesNotThrow(() => new Function(js));
+});
+
+test("UI spec 12/21: display statuses, pace numbers, risk sort keys, parlay summary, tonight's dashboard", async () => {
+  const { dispOf, needMore, legSummary, dashboard, buildBoard } = await import("../lib/live.mjs");
+  assert.deepEqual(["onpace", "close", "behind", "needsone", "early", "pregame", "hit", "lost", "dnp"].map(dispOf),
+    ["strong", "watch", "danger", "danger", "early", "pending", "hit", "lost", "void"]);
+  assert.equal(needMore("over", 1, 3.5), 3);
+  assert.equal(needMore("over", 3, 3), 1, "whole line: 4 needed to win");
+  assert.equal(needMore("under", 4, 6.5), 2, "room for 2 more");
+  assert.equal(needMore("under", 6, 6.5), 0);
+  assert.equal(legSummary([{ status: "hit" }, { status: "onpace" }, { status: "behind" }]), "1 hit · 1 strong · 1 danger");
+  const d = dashboard([
+    { settled: false, disp: "strong", endsNow: 10, stake: 10, payout: 20 },
+    { settled: false, disp: "danger", endsNow: -5, stake: 5, payout: 12 },
+    { settled: false, disp: "early", endsNow: null, stake: 5, payout: 9, bonus: true },
+    { settled: true, status: "hit", disp: "hit", endsNow: 9.5, stake: 10, payout: 19.5 },
+    { settled: true, status: "lost", disp: "lost", endsNow: -10, stake: 10, payout: 25 },
+  ]);
+  assert.deepEqual([d.active, d.onTrack, d.atRisk, d.projectedNet, d.wagered, d.bonusWagered, d.potential, d.settledNet, d.winPct],
+    [3, 1, 1, 5, 35, 5, 41, -0.5, 50], "projected net = active only; settled P/L kept apart; bonus stakes not in 'wagered'");
+  // sort keys: the danger bet ranks riskier than the strong one
+  const g = nbaGame();
+  const leg = (o) => ({ ev: "e1", lg: "nba", kind: "stat", pteam: "CLE", ...o });
+  const board = buildBoard({ bets: [
+    { id: "safe", legs: [leg({ pid: "1", player: "Allen", stat: ["nba.REB"], side: "over", line: 7.5 })], stake: 10, payout: 20, betType: "prop" },
+    { id: "risky", legs: [leg({ pid: "3", player: "Grayson Allen", stat: ["nba.PTS"], side: "over", line: 24.5 })], stake: 10, payout: 20, betType: "prop" },
+  ], games: { e1: g } });
+  const by = Object.fromEntries(board.bets.map((b) => [b.id, b]));
+  assert.ok(by.risky.tier < by.safe.tier || by.risky.gapN < by.safe.gapN);
+  assert.equal(by.risky.legs[0].need, 16);
+  assert.equal(typeof board.summary.projectedNet, "number");
+});

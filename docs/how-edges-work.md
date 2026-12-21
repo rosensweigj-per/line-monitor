@@ -290,3 +290,18 @@ fair (American, no-vig), pinPrice, ev, fairSource (Pin alt / Pin ladder / model)
 - Edges page: a collapsed "Arbs & middles" section, best first, up to 20, with when each was found. Kept per game until
   the next pull of that game's markets replaces it; started games drop off. `ARBS=0` turns it off.
 - Not alerted on purpose: arbs between US books are rare and small, and betting both sides gets accounts limited.
+
+## 16. Live page UI (since 12/21, from Jason's UI spec, trimmed)
+- Statuses shown: STRONG (on pace), WATCH (close), DANGER (behind / needs one), TOO EARLY, PENDING, HIT, LOST, PUSH,
+  VOID, CHECK BOOK, NOT TRACKED. Same colours on bets and parlay legs. Internal statuses (alerts, grading) unchanged.
+- Dashboard (tonight only): Active, On track, At risk, Projected net (active bets if they ended now; parlays as one
+  position), then Wagered (cash), Potential payout, Settled P/L and Win % for bets settled tonight. Historical periods
+  stay in the Bet Tracker's Summary tab.
+- Props show a pace line: minutes/fouls or game time, projected final vs the line, and "needs N more" / "room for N".
+- Sort (this session only): Biggest risk (default; by status, then how far below the line the projection is),
+  Closest to hitting, Furthest behind, Biggest payout, Game time (the old grouped-by-game view), A–Z. Sorted views are
+  one list with each card's own game line; settled bets sit apart at the bottom. A sportsbook filter sits beside it.
+  Filter, sort and book now reset each session (a remembered filter had hidden bets).
+- Parlays: a summary line ("1 hit · 1 strong · 1 danger"), a status label on every leg, and "a leg lost — parlay can
+  no longer win". No win probability is shown: there's no stats model behind one, and the spec says never to present
+  an estimate as fact.
