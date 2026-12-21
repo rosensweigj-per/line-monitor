@@ -2606,3 +2606,27 @@ test("stakes since 12/17: A/A+ props $10, B/C props $5, main lines $10 at any gr
   assert.equal(stakeFor(prop(0.09)), 5, "A/A+ off -> the B/C stake");
   setFlatStakes((k) => ({ STAKE_MAIN: "0", STAKE_PROP: "0" })[k]); // leave the old tiers for later tests
 });
+
+test("sheet copies: pages take a copy up to 15 min old; a slow or failed Google fetch falls back to the last copy", async () => {
+  const { loadOpenBets } = await import("../lib/bets.mjs");
+  const { loadNotes } = await import("../lib/notes.mjs");
+  const mem = { betsCache: { at: NOW - 10 * 60e3, open: [{ id: "old" }] }, notesCache: { at: NOW - 10 * 60e3, url: "https://docs.google.com/spreadsheets/d/e/n/pub?output=csv", values: [["team", "sport", "note", "until"], ["Celtics", "NBA", "Tatum out", "2099-01-01"]] } };
+  const store = { get: async (k) => mem[k] ?? null, setJSON: async (k, v) => { mem[k] = v; } };
+  const env = (k) => ({ BET_TRACKER_CSV_URL: "https://docs.google.com/spreadsheets/d/e/x/pub?output=csv", BET_TRACKER_NOTES_URL: "https://docs.google.com/spreadsheets/d/e/n/pub?output=csv" })[k];
+  const inner = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error("The operation was aborted due to timeout"); };
+  try {
+    // page: 10-min-old copy is fine, no fetch at all
+    assert.deepEqual((await loadOpenBets(store, env, NOW, { maxAgeMs: 15 * 60e3 })).open, [{ id: "old" }]);
+    assert.equal(calls, 0);
+    // run (2-min rule): tries Google, it times out, falls back to the last copy instead of nothing
+    const r = await loadOpenBets(store, env, NOW);
+    assert.equal(calls, 1);
+    assert.deepEqual(r.open, [{ id: "old" }]);
+    assert.equal(r.stale, true);
+    assert.match(r.error, /timeout/);
+    const n = await loadNotes(store, env, NOW);
+    assert.equal(n.notes.length, 1, "notes fall back too");
+  } finally { globalThis.fetch = inner; }
+});

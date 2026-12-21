@@ -38,9 +38,10 @@ export default async (req: Request) => {
   const env = withSettings((k: string) => Netlify.env.get(k)?.trim(), saved);
   setFlatStakes(env);
   const shortcutBooks = resolveBooks(env("BOOK_SHORTCUTS") || "");
-  const { open } = await loadOpenBets(store, env);
-  const { notes } = await loadNotes(store, env);
-  const injuries = await loadInjuries(store);
+  // in parallel, and a copy up to 15 min old is fine here (the 5-minute run refreshes them): Google never holds the page up
+  const [{ open }, { notes }, injuries] = await Promise.all([
+    loadOpenBets(store, env, Date.now(), { maxAgeMs: 15 * 60e3 }), loadNotes(store, env, Date.now(), { maxAgeMs: 15 * 60e3 }), loadInjuries(store),
+  ]);
   const flagsFor = (h: any) => [...betFlags(h, open), ...noteLines(h, notes).map((text) => ({ level: "note", text })), ...injuryFlags(h, injuries)];
   return new Response(renderEdges({ edges, state, lastRun, now: Date.now(), token, scanned: url.searchParams.has("scanned"), shortcutBooks, flagsFor, alerts: alerts || [], closest, today, arbs }), {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },

@@ -53,9 +53,10 @@ export default async (req: Request) => {
       error = /HTTP 404/.test((e as Error).message) ? "game not found (it may have started)" : (e as Error).message;
     }
   }
-  const { open } = await loadOpenBets(store, env);
+  const [{ open }, { notes }] = await Promise.all([
+    loadOpenBets(store, env, Date.now(), { maxAgeMs: 15 * 60e3 }), loadNotes(store, env, Date.now(), { maxAgeMs: 15 * 60e3 }),
+  ]);
   const hit = result && (result as any).status === "ok" ? (result as any).hit : null;
-  const { notes } = await loadNotes(store, env);
   const flags = ok ? [
     // lock / middle math recomputed at the current price
     ...betFlags({ eventId, market, side, player, point: hit?.point ?? then.point, bookKey: then.bookKey, book, odds: hit?.odds ?? then.odds ?? undefined, ev: hit?.ev ?? then.ev ?? 0 }, open),
