@@ -699,7 +699,7 @@ test("check page shows grade and stake (now and at alert), skip when not +EV", (
 test("settings page is grouped into collapsible sections with summaries; field names unchanged", () => {
   const cur = currentSettings(withSettings((k) => ({ BOOKS_OFF: "fanatics", BOOK_SHORTCUTS: "betrivers" })[k], {}));
   const html = renderSettings({ cur, token: "t" });
-  assert.equal((html.match(/<details[ >]/g) || []).length, 5);
+  assert.equal((html.match(/<details[ >]/g) || []).length, 6); // Stakes section added 12/25
   assert.match(html, /<details id="live">/); // closed unless opened from /live
   const opened = renderSettings({ cur, token: "t", open: "live" });
   assert.match(opened, /<details id="live" open>/);
@@ -2653,4 +2653,13 @@ test("alert dedupe (12/21): one alert per selection across books; again only whe
   games[0].bookmakers[1].markets = [h2h(116, -136)];
   await h.run(NOW + 18 * 60e3, true);
   assert.equal(h.pushes.length, 2, "EV up 2.5+ points: re-alert");
+});
+
+test("settings: stakes have their own section at the top, with the amounts in its summary", async () => {
+  const { renderSettings } = await import("../lib/page.mjs");
+  const { currentSettings } = await import("../lib/settings.mjs");
+  const html = renderSettings({ cur: currentSettings((k) => ({ STAKE_PROP: "10", STAKE_PROP_A: "20" })[k]), token: "t" });
+  assert.match(html, /<details id="stakes"><summary><span class="st">Stakes<\/span><span class="sum">Main lines \$10 · props B\/C \$10 · A\/A\+ \$20<\/span>/);
+  assert.ok(html.indexOf('id="stakes"') < html.indexOf('<span class="st">Books</span>'), "first section");
+  assert.match(html, /name="stake_prop_a"[^>]*value="20"/);
 });
