@@ -438,3 +438,21 @@ test("UI spec 12/21: display statuses, pace numbers, risk sort keys, parlay summ
   assert.equal(by.risky.legs[0].need, 16);
   assert.equal(typeof board.summary.projectedNet, "number");
 });
+
+test("live page never waits on Google when a background job read the sheet in the last 6 minutes", async () => {
+  const { loadPendingValues } = await import("../lib/live.mjs");
+  const now = 1_800_000_000_000;
+  const rows = [["sheetRow", "id"], ["5", "b1"]];
+  const mem = { betsCache: { at: now - 3 * 60e3, open: [], values: rows } };
+  const store = { get: async (k) => mem[k] ?? null, setJSON: async (k, v) => { mem[k] = v; } };
+  const env = (k) => ({ BET_TRACKER_CSV_URL: "https://docs.google.com/spreadsheets/d/e/x/pub?output=csv" })[k];
+  const inner = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error("should not be called"); };
+  try {
+    const r = await loadPendingValues(store, env, now, { maxAgeMs: 6 * 60e3 });
+    assert.deepEqual(r.values, rows, "reuses the alerts side's read");
+    assert.equal(calls, 0, "no Google request");
+    assert.equal(mem.liveBetsCache.at, now - 3 * 60e3);
+  } finally { globalThis.fetch = inner; }
+});

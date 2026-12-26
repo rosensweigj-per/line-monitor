@@ -11,7 +11,9 @@ export default async (req: Request) => {
   if (!token || url.searchParams.get("token") !== token) return new Response("Not found", { status: 404 });
   const store = getStore({ name: "line-monitor", consistency: "strong" });
   const env = withSettings((k: string) => Netlify.env.get(k)?.trim(), await loadSettings(store));
-  const board = await loadBoard(store, env);
+  // The page never waits on Google: background jobs refresh the bet list (live alerts every 2 min in game hours, the
+  // monitor every 5 min), so a copy up to 6 min old is used as is. Only an older copy makes the page go to Google.
+  const board = await loadBoard(store, env, Date.now(), fetch, { maxBetsAgeMs: 6 * 60e3 });
   return Response.json(board, { headers: { "cache-control": "no-store" } });
 };
 
