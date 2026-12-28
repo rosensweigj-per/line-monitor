@@ -393,6 +393,7 @@ test("settings form round-trips and overrides env vars in a run", async () => {
     PROP_INTERVAL_MIN: "60",
     PROP_WINDOW_HOURS: "6",
     ALT_DAILY_CAP: "100",
+    DAILY_CREDIT_CAP: "3000",
     STAKE_MAIN: "10",
     STAKE_PROP: "5",
     STAKE_PROP_A: "10",
@@ -2662,4 +2663,89 @@ test("settings: stakes have their own section at the top, with the amounts in it
   assert.match(html, /<details id="stakes"><summary><span class="st">Stakes<\/span><span class="sum">Main lines \$10 · props B\/C \$10 · A\/A\+ \$20<\/span>/);
   assert.ok(html.indexOf('id="stakes"') < html.indexOf('<span class="st">Books</span>'), "first section");
   assert.match(html, /name="stake_prop_a"[^>]*value="20"/);
+});
+
+// --- credit guard: pause ends after the monthly reset, daily cap ---
+
+// Wraps the harness fetch: the free /sports call and every odds pull report `left` credits; each pull costs `cost`.
+function creditHarness(envs = {}, { left, cost = 3 } = {}) {
+  const h = harness({ SHADOW: "0", ...envs }, []);
+  const acct = { left, cost, sportsFails: false };
+  const base = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (/\/v4\/sports\?/.test(u)) {
+      h.calls.push(u);
+      return acct.sportsFails ? new Response("no", { status: 401 }) : new Response("[]", { headers: { "x-requests-remaining": String(acct.left) } });
+    }
+    const r = await base(url, opts);
+    if (!/\/odds\?/.test(u)) return r;
+    acct.left -= acct.cost;
+    return new Response(await r.text(), { headers: { "x-requests-remaining": String(acct.left) } });
+  };
+  const pulls = () => h.calls.filter((u) => /\/odds\?/.test(u)).length;
+  const freeChecks = () => h.calls.filter((u) => /\/v4\/sports\?/.test(u)).length;
+  return { ...h, acct, pulls, freeChecks };
+}
+const savedState = (remaining, extra = {}) => ({ lastPull: {}, alerted: {}, remaining, lowWarned: true, ...extra });
+
+test("credit pause: stays on while credits are really low, and ends by itself after the monthly reset", async () => {
+  const h = creditHarness({}, { left: 2998 });
+  h.mem.state = savedState(2998);
+  const a = await h.run();
+  assert.match(a.skipped, /credits low \(2998 < 3000\)/);
+  assert.equal(h.pulls(), 0);
+  h.acct.left = 100000; // reset
+  const b = await h.run(NOW + 5 * 60e3);
+  assert.equal(b.skipped, undefined);
+  assert.equal(h.pulls(), 1);
+  assert.equal(h.mem.state.remaining, 99997);
+  assert.equal(h.mem.state.lowWarned, false);
+});
+
+test("credit pause: Scan now also recovers; a failed balance check keeps the pause", async () => {
+  const h = creditHarness({}, { left: 100000 });
+  h.mem.state = savedState(2998);
+  h.acct.sportsFails = true;
+  assert.match((await h.run(NOW, true)).skipped, /credits low/);
+  assert.equal(h.pulls(), 0);
+  h.acct.sportsFails = false;
+  assert.equal((await h.run(NOW, true)).skipped, undefined);
+  assert.equal(h.pulls(), 1);
+});
+
+test("no balance check while credits are fine", async () => {
+  const h = creditHarness({}, { left: 50000 });
+  h.mem.state = savedState(50000);
+  await h.run();
+  assert.equal(h.freeChecks(), 0);
+});
+
+test("daily cap: stops scans, pushes once, Scan now still works, clears the next ET day", async () => {
+  const h = creditHarness({ DAILY_CREDIT_CAP: "5", TIP_INTERVAL_MIN: "5", NEAR_INTERVAL_MIN: "5", FAR_INTERVAL_MIN: "5" }, { left: 50000 });
+  h.mem.state = savedState(50000);
+  await h.run(NOW);                    // 3 used
+  await h.run(NOW + 5 * 60e3);         // 6 used
+  assert.equal(h.pulls(), 2);
+  const c = await h.run(NOW + 10 * 60e3);
+  assert.match(c.skipped, /daily credit cap reached \(6 of 5\)/);
+  await h.run(NOW + 15 * 60e3);
+  assert.equal(h.pulls(), 2);
+  assert.equal(h.pushes.filter((p) => /paused for today/.test(JSON.stringify(p.body))).length, 1);
+  await h.run(NOW + 20 * 60e3, true);
+  assert.equal(h.pulls(), 3);
+  h.mem.state.creditDay.day = "2000-01-01"; // a new day
+  assert.equal((await h.run(NOW + 25 * 60e3)).skipped, undefined);
+});
+
+test("daily cap: 0 turns it off; the monthly reset mid-day keeps the count sane", async () => {
+  const day = new Date(NOW).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const off = creditHarness({ DAILY_CREDIT_CAP: "0" }, { left: 40000 });
+  off.mem.state = savedState(40000, { creditDay: { day, from: 90000, spent: 50000 } });
+  assert.equal((await off.run()).skipped, undefined);
+  const h = creditHarness({}, { left: 100000 });
+  h.mem.state = savedState(2998, { creditDay: { day, from: 3500, spent: 502 } });
+  const s = await h.run();
+  assert.equal(s.skipped, undefined);
+  assert.equal(s.creditsToday, 505); // 502 before the reset + this 3-credit pull
 });

@@ -73,6 +73,10 @@ It reads the Bet Tracker sheet's Pending tab (published CSV) only to tag alerts;
 - Scans 9 AM–10 PM ET. Each sport: every 5 min within 1h of a game, 10 min within 4h, else every 30 min
   (current, set 11/18 with the 100K plan). Better-number checks capped at 300 credits/day.
 - "Scan now" in the app ignores hours and intervals.
+- **Monthly floor:** scans pause below 3,000 credits. While paused, each wake-up checks the balance with a free call, so
+  scans restart by themselves after the monthly reset.
+- **Daily cap** (`DAILY_CREDIT_CAP`, default 3,000, 0 = off; Settings → Schedule): counts all credits used on the key that
+  ET day. At the cap, scans stop until midnight ET with one push. "Scan now" and closing lines still work.
 
 ## 6. Stake and grade (by EV; better-number floors size off the floor)
 - Base stake: 3–4.9% $10 · 5–7.9% $15 · 8–11.9% $25 · 12%+ $30 cap + "VERIFY: stale Pinnacle / injury?"
