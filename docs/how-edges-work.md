@@ -302,8 +302,8 @@ fair (American, no-vig), pinPrice, ev, fairSource (Pin alt / Pin ladder / model)
   position), then Wagered (cash), Potential payout, Settled P/L and Win % for bets settled tonight. Historical periods
   stay in the Bet Tracker's Summary tab.
 - Props show a pace line: minutes/fouls or game time, projected final vs the line, and "needs N more" / "room for N".
-- Sort (this session only): Biggest risk (default; by status, then how far below the line the projection is),
-  Closest to hitting, Furthest behind, Biggest payout, Game time (the old grouped-by-game view), A–Z. Sorted views are
+- Sort (this session only): Biggest risk (by status, then how far below the line the projection is),
+  Closest to hitting, Furthest behind, Biggest payout, Game time (grouped by game; the default since 1/1), A–Z. Sorted views are
   one list with each card's own game line; settled bets sit apart at the bottom. A sportsbook filter sits beside it.
   Filter, sort and book now reset each session (a remembered filter had hidden bets).
 - Parlays: a summary line ("1 hit · 1 strong · 1 danger"), a status label on every leg, and "a leg lost — parlay can

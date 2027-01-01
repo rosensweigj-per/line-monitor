@@ -456,3 +456,10 @@ test("live page never waits on Google when a background job read the sheet in th
     assert.equal(mem.liveBetsCache.at, now - 3 * 60e3);
   } finally { globalThis.fetch = inner; }
 });
+
+test("live page opens sorted by game time (grouped by game) by default", async () => {
+  const { renderLive } = await import("../lib/livepage.mjs");
+  const html = renderLive({ token: "t" });
+  assert.match(html, /sortBy = ss\.get\("liveSort"\) \|\| "time"/);
+  assert.match(html, /const SORTS = \[\["time","Game time"\]/);
+});
